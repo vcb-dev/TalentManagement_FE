@@ -76,6 +76,8 @@ export const examSubmissionApiSchema = z.object({
       id: z.string().uuid(),
       code: z.string(),
       title: z.string(),
+      /** false = đề chấm theo điểm (/10), mỗi câu có điểm + nhận xét (grades[qId].note). */
+      useCriteriaScale: z.boolean().optional(),
       questions: z.array(
         z.object({
           id: z.string().uuid(),

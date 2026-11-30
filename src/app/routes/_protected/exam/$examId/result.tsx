@@ -22,10 +22,9 @@ import {
 } from '@/features/exam/hooks'
 import { useMyEnrolledClass } from '@/features/learning-path/hooks'
 import { useAuthStore } from '@/stores/auth.store'
-import { extractCriteriaWeights, inferDurationMinutesFromStartEnd } from '@/lib/examScheduleTime'
-import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
+import { inferDurationMinutesFromStartEnd } from '@/lib/examScheduleTime'
 import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
-import { cn } from '@/lib/utils'
+import { formatTotalScore } from '@/features/exam-papers/scoring'
 
 const DEFAULT_DURATION_SECONDS = 60 * 60 // 1 tiếng mặc định
 
@@ -44,7 +43,17 @@ function formatTime(seconds: number): string {
   return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':')
 }
 
-type ExamQuestion = { id: string; stem: string; options: string[] }
+// `points`: điểm tối đa của câu — chỉ có khi đề chấm theo điểm (tắt thang tiêu chí)
+type ExamQuestion = { id: string; stem: string; options: string[]; points?: number }
+type QuestionBank = {
+  title: string
+  /** Mô tả đề thi — hiện ở đầu bài cho học viên. */
+  description?: string | null
+  duration?: number
+  /** false = đề chấm theo điểm (/10); undefined = bank JSON cũ, chấm theo %. */
+  useCriteriaScale?: boolean
+  questions: ExamQuestion[]
+}
 type ApiErrorShape = { response?: { data?: { message?: string } } }
 
 const ExamQuestionCard = memo(function ExamQuestionCard({
@@ -85,7 +94,7 @@ const ExamQuestionCard = memo(function ExamQuestionCard({
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
-      <QuestionStem stem={q.stem} index={idx} />
+      <QuestionStem stem={q.stem} index={idx} points={q.points} />
       {q.options.length > 0 ? (
         <Form {...optionForm}>
           <RadioGroupController
@@ -183,35 +192,34 @@ function ExamResultPage() {
   const { data: myPaperData, isLoading: isPaperLoading } = useMyExamPaper(scheduleId || '')
   const allLoading =
     isLoading || isSubsLoading || isClassLoading || isScheduleLoading || isPaperLoading
-  const criteriaWeights = extractCriteriaWeights(scheduleDetail?.examQuestions)
 
   // Đề thi được gán ngẫu nhiên qua lịch thi (lớp Editor) — ưu tiên trước bank JSON cũ.
   // options: [] cho câu tự luận → tái dùng nguyên UI Textarea đã có bên dưới.
-  const paperBank = useMemo(() => {
+  const paperBank = useMemo((): QuestionBank | null => {
     const paper = myPaperData?.paper
     if (!paper) return null
     const duration =
       scheduleDetail?.startTime && scheduleDetail?.endTime
         ? (inferDurationMinutesFromStartEnd(scheduleDetail.startTime, scheduleDetail.endTime) ?? 60)
         : 60
+    const pointsMode = paper.useCriteriaScale === false
     return {
       title: paper.title,
+      description: paper.description,
       duration,
+      useCriteriaScale: paper.useCriteriaScale ?? true,
       questions: paper.questions.map((q) => ({
         id: q.id,
         stem: q.stem,
         options: q.type === 'essay' ? [] : (q.options ?? []),
+        ...(pointsMode ? { points: q.points } : {}),
       })),
     }
   }, [myPaperData, scheduleDetail])
   const { mutateAsync: submitExamApi, isPending: isSubmitting } = useSubmitExam()
   const { mutate: startExamApi } = useStartExam()
   const employeeId = '00000000-0000-4000-8000-000000000001'
-  const [questionBank, setQuestionBank] = useState<{
-    title: string
-    duration?: number
-    questions: Array<{ id: string; stem: string; options: string[] }>
-  } | null>(null)
+  const [questionBank, setQuestionBank] = useState<QuestionBank | null>(null)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [submitted, setSubmitted] = useState(false)
   const [timeExpired, setTimeExpired] = useState(false)
@@ -539,39 +547,20 @@ function ExamResultPage() {
             </div>
           )}
 
-          {/* Grading Scale Info */}
-          {!submitted && !timeExpired && (
+          {/* Mô tả đề thi (thay cho thẻ thang điểm trước đây) */}
+          {!submitted && !timeExpired && questionBank.description?.trim() ? (
             <div className="rounded-xl border border-primary/20 bg-primary/5 p-5 shadow-sm animate-in fade-in slide-in-from-top-2 duration-500">
-              <div className="mb-4 flex items-center gap-2">
+              <div className="mb-3 flex items-center gap-2">
                 <div className="h-5 w-1 rounded-full bg-primary" />
                 <h3 className="text-sm font-bold uppercase tracking-wider text-primary">
-                  Thang điểm đánh giá bài thi
+                  Mô tả đề thi
                 </h3>
               </div>
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-                {ESSAY_CRITERIA.map((c, i) => (
-                  <div
-                    key={c.id}
-                    className={cn(
-                      'flex flex-col gap-1.5',
-                      i > 0 && 'border-primary/10 sm:border-l sm:pl-6'
-                    )}
-                  >
-                    <span className="text-xs font-black text-muted-foreground uppercase tracking-widest">
-                      {c.label}
-                    </span>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-2xl font-black text-foreground">
-                        {criteriaWeights[c.id]}
-                      </span>
-                      <span className="text-sm font-bold text-primary">%</span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-muted-foreground">{c.desc}</p>
-                  </div>
-                ))}
-              </div>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-foreground/85">
+                {questionBank.description.trim()}
+              </p>
             </div>
-          )}
+          ) : null}
 
           {/* HIỂN THỊ ĐIỂM SỐ VÀ KẾT QUẢ KHI ĐÃ CHẤM XONG */}
           {activeSubmission?.status === 'done' && (
@@ -587,7 +576,7 @@ function ExamResultPage() {
                     Điểm số
                   </p>
                   <p className="mt-2 text-4xl font-black text-primary">
-                    {activeSubmission.totalScore != null ? `${activeSubmission.totalScore}%` : '—'}
+                    {formatTotalScore(activeSubmission.totalScore, questionBank.useCriteriaScale)}
                   </p>
                 </div>
                 <div className="flex flex-col items-center justify-center rounded-xl bg-muted/30 p-4 ring-1 ring-black/5">

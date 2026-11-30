@@ -156,6 +156,8 @@ export const examApi = {
         code: string
         title: string
         description: string | null
+        /** false = đề chấm theo điểm (/10); thiếu (BE cũ) coi như true. */
+        useCriteriaScale?: boolean
         questions: Array<{
           id: string
           type: 'mcq' | 'essay'

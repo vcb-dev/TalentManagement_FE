@@ -51,6 +51,7 @@ import {
   hintToEditorText,
   splitQuestionHint,
 } from '@/features/exam-papers/questionHint'
+import { formatPoints, MAX_QUESTION_POINTS } from '@/features/exam-papers/scoring'
 import { CriteriaWeightsField, NO_SPINNER } from './CriteriaWeightsField'
 
 const OPTIONS_PER_MCQ = 4
@@ -58,7 +59,8 @@ const OPTIONS_PER_MCQ = 4
 // DB chỉ có một trường `stem`; form tách thành câu hỏi + gợi ý (mỗi dòng một ý)
 // và ghép lại khi lưu (xem composeQuestionStem).
 type QuestionText = { question: string; hint: string }
-type McqDraft = QuestionText & { options: string[]; correctIndex: number }
+// `points`: điểm khi trả lời đúng — chỉ dùng khi đề chấm theo điểm (tắt thang tiêu chí)
+type McqDraft = QuestionText & { options: string[]; correctIndex: number; points: number }
 type EssayDraft = QuestionText & { criteriaWeights: EssayCriteriaWeights }
 
 function emptyMcq(): McqDraft {
@@ -67,6 +69,7 @@ function emptyMcq(): McqDraft {
     hint: '',
     options: Array.from({ length: OPTIONS_PER_MCQ }, () => ''),
     correctIndex: 0,
+    points: MAX_QUESTION_POINTS,
   }
 }
 
@@ -108,7 +111,10 @@ function AutoResizeTextarea({ className, value, ...props }: ComponentProps<typeo
   )
 }
 
-function toDraft(questions: ExamPaperQuestionInput[]): { mcq: McqDraft[]; essay: EssayDraft[] } {
+function toDraft(
+  questions: ExamPaperQuestionInput[],
+  useCriteriaScale: boolean
+): { mcq: McqDraft[]; essay: EssayDraft[] } {
   const mcq = questions
     .filter((q) => q.type === 'mcq')
     .map((q) => ({
@@ -118,6 +124,8 @@ function toDraft(questions: ExamPaperQuestionInput[]): { mcq: McqDraft[]; essay:
           ? [...q.options]
           : Array.from({ length: OPTIONS_PER_MCQ }, () => ''),
       correctIndex: q.correctIndex ?? 0,
+      // Đề theo thang tiêu chí lưu points = 1 (không dùng) → khi chuyển sang chấm điểm, mặc định 10
+      points: useCriteriaScale ? MAX_QUESTION_POINTS : q.points,
     }))
   const essay = questions
     .filter((q) => q.type === 'essay')
@@ -129,14 +137,19 @@ function toDraft(questions: ExamPaperQuestionInput[]): { mcq: McqDraft[]; essay:
   return { mcq, essay }
 }
 
-function toQuestions(mcq: McqDraft[], essay: EssayDraft[]): ExamPaperQuestionInput[] {
+function toQuestions(
+  mcq: McqDraft[],
+  essay: EssayDraft[],
+  useCriteriaScale: boolean
+): ExamPaperQuestionInput[] {
   return [
     ...mcq.map((q, idx) => ({
       type: 'mcq' as const,
       stem: composeQuestionStem(q.question, q.hint),
       options: q.options,
       correctIndex: q.correctIndex,
-      points: 1,
+      // Thang tiêu chí: đúng = 100% bất kể points (giữ 1 như trước); chấm điểm: đúng được `points`
+      points: useCriteriaScale ? 1 : q.points,
       sortOrder: idx,
     })),
     ...essay.map((q, idx) => ({
@@ -144,8 +157,9 @@ function toQuestions(mcq: McqDraft[], essay: EssayDraft[]): ExamPaperQuestionInp
       stem: composeQuestionStem(q.question, q.hint),
       options: null,
       correctIndex: null,
-      // Điểm câu tự luận không nhập tay nữa — chấm thuần theo % thang tiêu chí
-      points: 1,
+      // Thang tiêu chí: chấm thuần theo % tiêu chí; chấm điểm: điểm tối đa của câu là 10.
+      // criteriaWeights vẫn gửi kèm để bật lại thang tiêu chí không mất % đã chỉnh.
+      points: useCriteriaScale ? 1 : MAX_QUESTION_POINTS,
       criteriaWeights: q.criteriaWeights,
       sortOrder: mcq.length + idx,
     })),
@@ -164,6 +178,7 @@ function PaperBuilderForm({
     description: string
     isActive: boolean
     passScore: number
+    useCriteriaScale: boolean
     questions: ExamPaperQuestionInput[]
   }
   onCancel: () => void
@@ -175,7 +190,8 @@ function PaperBuilderForm({
   const [description, setDescription] = useState(initial.description)
   const [isActive, setIsActive] = useState(initial.isActive)
   const [passScore, setPassScore] = useState(initial.passScore)
-  const draft = toDraft(initial.questions)
+  const [useCriteriaScale, setUseCriteriaScale] = useState(initial.useCriteriaScale)
+  const draft = toDraft(initial.questions, initial.useCriteriaScale)
   const [mcq, setMcq] = useState<McqDraft[]>(draft.mcq)
   const [essay, setEssay] = useState<EssayDraft[]>(draft.essay)
 
@@ -205,7 +221,11 @@ function PaperBuilderForm({
       return
     }
     if (!Number.isInteger(passScore) || passScore < 0 || passScore > 100) {
-      toast.error('Ngưỡng điểm đạt phải là số nguyên từ 0 đến 100')
+      toast.error(
+        useCriteriaScale
+          ? 'Ngưỡng điểm đạt phải là số nguyên từ 0 đến 100'
+          : `Ngưỡng điểm đạt phải từ 0 đến ${MAX_QUESTION_POINTS}`
+      )
       return
     }
     // Ô câu hỏi còn lẫn "Gợi ý:" (dán xong bấm lưu ngay, chưa rời ô) → tách trước khi lưu
@@ -222,6 +242,15 @@ function PaperBuilderForm({
         toast.error(`Câu trắc nghiệm ${idx + 1}: thiếu đáp án`)
         return
       }
+      if (
+        !useCriteriaScale &&
+        (!Number.isInteger(q.points) || q.points < 1 || q.points > MAX_QUESTION_POINTS)
+      ) {
+        toast.error(
+          `Câu trắc nghiệm ${idx + 1}: điểm khi trả lời đúng phải là số nguyên từ 1 đến ${MAX_QUESTION_POINTS}`
+        )
+        return
+      }
     }
     for (const [idx, q] of essayToSave.entries()) {
       if (!q.question.trim()) {
@@ -229,7 +258,7 @@ function PaperBuilderForm({
         return
       }
       const total = sumCriteriaWeights(q.criteriaWeights)
-      if (total !== 100) {
+      if (useCriteriaScale && total !== 100) {
         toast.error(
           `Câu tự luận ${idx + 1}: tổng thang điểm 3 tiêu chí phải bằng 100% (hiện là ${total}%)`
         )
@@ -242,7 +271,8 @@ function PaperBuilderForm({
       description: description.trim() || null,
       isActive,
       passScore,
-      questions: toQuestions(mcqToSave, essayToSave),
+      useCriteriaScale,
+      questions: toQuestions(mcqToSave, essayToSave, useCriteriaScale),
     })
   }
 
@@ -328,43 +358,47 @@ function PaperBuilderForm({
               />
             </Field>
           </div>
-          <Field
-            label="Mô tả"
-            htmlFor="paper-description"
-            hint="Ghi chú nội bộ, học viên không thấy"
-          >
+          <Field label="Mô tả" htmlFor="paper-description" hint="Học viên thấy ở đầu bài thi">
             <Textarea
               id="paper-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Mục tiêu, phạm vi kiến thức, nguồn câu hỏi..."
+              placeholder="Hướng dẫn làm bài: số câu, thời gian, lưu ý cho học viên..."
               className="min-h-[72px] rounded-xl text-sm"
             />
           </Field>
+          <label
+            htmlFor="paper-criteria-scale"
+            className={cn(
+              'flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors',
+              useCriteriaScale ? 'border-button/40 bg-button/5' : 'border-border hover:bg-muted/40'
+            )}
+          >
+            <Checkbox
+              id="paper-criteria-scale"
+              checked={useCriteriaScale}
+              onCheckedChange={(v) => setUseCriteriaScale(v === true)}
+              className="mt-0.5 border-button focus-visible:ring-button/35 data-[state=checked]:bg-button data-[state=checked]:text-white"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-foreground">
+                Chấm theo thang tiêu chí
+              </span>
+              <span className="block text-xs leading-relaxed text-muted-foreground">
+                {useCriteriaScale
+                  ? 'Câu tự luận chấm theo % của 3 tiêu chí (Đúng lý thuyết, Ví dụ thực tế, Trình bày); điểm bài tính theo %.'
+                  : `Đang tắt — đề thông thường: mỗi câu tối đa ${MAX_QUESTION_POINTS} điểm và có nhận xét riêng, câu trắc nghiệm đúng được điểm của câu; điểm bài = trung bình cộng các câu.`}
+              </span>
+            </span>
+          </label>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field label="Ngưỡng điểm đạt" htmlFor="paper-pass-score">
-              <div className="relative w-32">
-                <Input
-                  id="paper-pass-score"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={100}
-                  value={passScore}
-                  onChange={(e) => setPassScore(Number(e.target.value) || 0)}
-                  className={cn(
-                    'h-10 rounded-xl pr-8 text-sm font-semibold tabular-nums',
-                    NO_SPINNER
-                  )}
-                />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
-                  %
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Chấm xong đạt từ ngưỡng này sẽ tự được đánh giá &quot;Đạt&quot;.
-              </p>
-            </Field>
+            {/* key theo chế độ: đổi chế độ thì ô nhập hiển thị lại theo đơn vị mới (% ↔ /10) */}
+            <PassScoreField
+              key={String(useCriteriaScale)}
+              value={passScore}
+              onChange={setPassScore}
+              useCriteriaScale={useCriteriaScale}
+            />
             <label
               htmlFor="paper-active"
               className={cn(
@@ -390,7 +424,11 @@ function PaperBuilderForm({
 
         <FormSection
           title={`Câu trắc nghiệm (${mcq.length})`}
-          description="Bấm chữ cái A–D để đánh dấu đáp án đúng. Mỗi câu có thể thêm gợi ý."
+          description={
+            useCriteriaScale
+              ? 'Bấm chữ cái A–D để đánh dấu đáp án đúng. Mỗi câu có thể thêm gợi ý.'
+              : `Bấm chữ cái A–D để đánh dấu đáp án đúng; trả lời đúng được điểm của câu (tối đa ${MAX_QUESTION_POINTS}). Mỗi câu có thể thêm gợi ý.`
+          }
           action={addButton(addMcq, 'Thêm câu')}
         >
           {mcq.length === 0 ? (
@@ -470,6 +508,34 @@ function PaperBuilderForm({
                       )
                     })}
                   </div>
+                  {!useCriteriaScale && (
+                    <div className="mt-3 flex items-center gap-2 sm:pl-9">
+                      <label
+                        htmlFor={`mcq-${idx}-points`}
+                        className="text-xs font-semibold text-muted-foreground"
+                      >
+                        Điểm khi trả lời đúng
+                      </label>
+                      <div className="relative w-24">
+                        <Input
+                          id={`mcq-${idx}-points`}
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={MAX_QUESTION_POINTS}
+                          value={q.points}
+                          onChange={(e) => updateMcq(idx, { points: Number(e.target.value) || 0 })}
+                          className={cn(
+                            'h-8 rounded-lg bg-card pr-10 text-sm font-semibold tabular-nums',
+                            NO_SPINNER
+                          )}
+                        />
+                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
+                          / {MAX_QUESTION_POINTS}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </li>
               ))}
             </ol>
@@ -478,7 +544,11 @@ function PaperBuilderForm({
 
         <FormSection
           title={`Câu tự luận (${essay.length})`}
-          description="Mỗi câu có ô Gợi ý (không bắt buộc). Giáo viên chấm theo % của 3 tiêu chí; tổng phải bằng 100%."
+          description={
+            useCriteriaScale
+              ? 'Mỗi câu có ô Gợi ý (không bắt buộc). Giáo viên chấm theo % của 3 tiêu chí; tổng phải bằng 100%.'
+              : `Mỗi câu có ô Gợi ý (không bắt buộc). Giáo viên chấm từ 0 đến ${MAX_QUESTION_POINTS} điểm và nhận xét từng câu.`
+          }
           action={addButton(addEssay, 'Thêm câu')}
         >
           {essay.length === 0 ? (
@@ -515,12 +585,19 @@ function PaperBuilderForm({
                     />
                   </QuestionHeader>
                   <div className="mt-3 sm:pl-9">
-                    <CriteriaWeightsField
-                      value={q.criteriaWeights}
-                      onChange={(criteriaWeights) => updateEssay(idx, { criteriaWeights })}
-                      showDescriptions
-                      idPrefix={`essay-${idx}`}
-                    />
+                    {useCriteriaScale ? (
+                      <CriteriaWeightsField
+                        value={q.criteriaWeights}
+                        onChange={(criteriaWeights) => updateEssay(idx, { criteriaWeights })}
+                        showDescriptions
+                        idPrefix={`essay-${idx}`}
+                      />
+                    ) : (
+                      <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                        Giáo viên chấm câu này từ 0 đến {MAX_QUESTION_POINTS} điểm và ghi nhận xét
+                        riêng.
+                      </p>
+                    )}
                   </div>
                 </li>
               ))}
@@ -529,6 +606,52 @@ function PaperBuilderForm({
         </FormSection>
       </div>
     </FormDialog>
+  )
+}
+
+/**
+ * Ngưỡng đạt luôn lưu 0–100 (so với total_score). Đề chấm theo điểm nhập theo thang 10
+ * (8 hoặc 7,5) rồi quy ×10; giữ chuỗi đang gõ để gõ được "7," / "7.5".
+ */
+function PassScoreField({
+  value,
+  onChange,
+  useCriteriaScale,
+}: {
+  value: number
+  onChange: (value: number) => void
+  useCriteriaScale: boolean
+}) {
+  const toText = (v: number) => (useCriteriaScale ? String(v) : formatPoints(v / 10))
+  const [text, setText] = useState(() => toText(value))
+
+  return (
+    <Field label="Ngưỡng điểm đạt" htmlFor="paper-pass-score">
+      <div className="relative w-32">
+        <Input
+          id="paper-pass-score"
+          inputMode={useCriteriaScale ? 'numeric' : 'decimal'}
+          value={text}
+          onChange={(e) => {
+            const next = e.target.value
+            setText(next)
+            const n = Number(next.trim().replace(',', '.'))
+            if (next.trim() === '' || !Number.isFinite(n)) return
+            onChange(useCriteriaScale ? Math.round(n) : Math.round(n * 10))
+          }}
+          onBlur={() => setText(toText(value))}
+          className="h-10 rounded-xl pr-10 text-sm font-semibold tabular-nums"
+        />
+        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
+          {useCriteriaScale ? '%' : `/ ${MAX_QUESTION_POINTS}`}
+        </span>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {useCriteriaScale
+          ? 'Chấm xong đạt từ ngưỡng này sẽ tự được đánh giá "Đạt".'
+          : 'Điểm tổng (thang 10) đạt từ ngưỡng này sẽ tự được đánh giá "Đạt".'}
+      </p>
+    </Field>
   )
 }
 
@@ -672,6 +795,7 @@ export function ExamPapersManagementScreen() {
     description: string
     isActive: boolean
     passScore: number
+    useCriteriaScale: boolean
     questions: ExamPaperQuestionInput[]
   } | null>(null)
 
@@ -684,6 +808,7 @@ export function ExamPapersManagementScreen() {
         description: detail.description ?? '',
         isActive: detail.isActive,
         passScore: detail.passScore,
+        useCriteriaScale: detail.useCriteriaScale,
         questions: detail.questions,
       })
       setEditingId(id)
@@ -835,6 +960,8 @@ export function ExamPapersManagementScreen() {
                   <span>{p.essayCount} tự luận</span>
                   <span className="text-border">•</span>
                   <span>{p.submissionCount} bài đã nộp</span>
+                  <span className="text-border">•</span>
+                  <span>{p.useCriteriaScale ? 'Chấm theo thang tiêu chí' : 'Chấm điểm /10'}</span>
                 </div>
               </Card>
             ))}
@@ -850,6 +977,7 @@ export function ExamPapersManagementScreen() {
             description: '',
             isActive: true,
             passScore: 80,
+            useCriteriaScale: true,
             questions: [],
           }}
           isSaving={createPaper.isPending}

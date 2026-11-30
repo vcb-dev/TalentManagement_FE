@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useManagerSubmissions } from '@/features/exam/hooks'
+import { formatTotalScore } from '@/features/exam-papers/scoring'
 import type { examSubmissionApiSchema } from '@/features/exam/schemas'
 import {
   Loader2,
@@ -177,7 +178,7 @@ export function ClassMembersScoresModal({
                             )}
                           >
                             {sub.totalScore !== null && sub.totalScore !== undefined
-                              ? `${sub.totalScore}%`
+                              ? formatTotalScore(sub.totalScore, sub.examPaper?.useCriteriaScale)
                               : 'N/A'}
                           </p>
                         </div>

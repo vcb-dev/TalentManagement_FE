@@ -16,6 +16,8 @@ export type ExamPaperInput = {
   isActive?: boolean
   /** Ngưỡng điểm đạt (0-100%) — totalScore >= passScore thì outcome tự động là DAT khi chấm xong. */
   passScore?: number
+  /** false = đề thông thường: mỗi câu tối đa 10 điểm, điểm tổng = trung bình cộng (lưu ×10). */
+  useCriteriaScale?: boolean
   questions?: ExamPaperQuestionInput[]
 }
 
