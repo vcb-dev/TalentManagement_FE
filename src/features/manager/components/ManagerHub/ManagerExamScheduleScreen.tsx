@@ -37,11 +37,12 @@ import {
 import { TEAM_EXAM_CLASS_KIND, type managerClassApiSchema } from '@/features/manager/schemas'
 import { formatViDate } from '@/lib/date'
 import {
-  addMinutesToHm,
-  examLiveStatus,
+  examEpochBounds,
+  examWindowFromApi,
   extractCriteriaWeights,
   getExamDurationMinutes,
   mergeScheduleExamQuestions,
+  type ExamWindow,
 } from '@/lib/examScheduleTime'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth.store'
@@ -73,7 +74,12 @@ import { ExamTeamPicker } from './ExamTeamPicker'
 import { ManagerScreenLayout } from './ManagerScreenLayout'
 import { ReflectionPassScoreDialog, type PassScoreTarget } from './ReflectionPassScoreDialog'
 import { ReflectionWindowDialog, type ReflectionWindowTarget } from './ReflectionWindowDialog'
-import { formatWindowPoint } from '@/features/teacher/components/SubmissionWindowFields'
+import {
+  SubmissionWindowFields,
+  formatWindowPoint,
+  submissionWindowDraftError,
+  type SubmissionWindowDraft,
+} from '@/features/teacher/components/SubmissionWindowFields'
 import {
   formatDateIsoVi,
   formatWindowLength,
@@ -152,39 +158,31 @@ function ReflectionPassScoreInfo({
 
 const FIELD_LABEL = 'block text-xs font-semibold text-muted-foreground'
 
-function toLocalDateInputValue(value: Date): string {
-  const local = new Date(value.getTime() - value.getTimezoneOffset() * 60_000)
-  return local.toISOString().slice(0, 10)
+/** Khung vào thi mặc định của lịch mới: mở 08:00, đóng 23:59 cùng ngày (chọn ngày mở trước). */
+const EMPTY_EXAM_WINDOW: SubmissionWindowDraft = {
+  openDate: '',
+  openTime: '08:00',
+  closeDate: '',
+  closeTime: '23:59',
 }
 
-function pad2(n: number): string {
-  return String(n).padStart(2, '0')
-}
-
-function clampTwoDigit(value: string, min: number, max: number): string {
-  const onlyDigits = value.replace(/\D/g, '')
-  if (!onlyDigits) return pad2(min)
-  const parsed = Number.parseInt(onlyDigits, 10)
-  if (Number.isNaN(parsed)) return pad2(min)
-  return pad2(Math.min(max, Math.max(min, parsed)))
-}
-
-function examBadgeForSchedule(e: Parameters<typeof examLiveStatus>[1]) {
-  const s = examLiveStatus(Date.now(), e)
+/** Trạng thái khung vào thi — người đang làm dở vẫn làm tiếp được sau khi khung đóng. */
+function examWindowBadge(w: SubmissionWindow) {
+  const s = submissionWindowStatus(Date.now(), w)
   if (s === 'upcoming')
     return {
-      label: 'Sắp diễn ra',
+      label: 'Sắp mở',
       className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
       muted: false,
     }
-  if (s === 'live')
+  if (s === 'open')
     return {
-      label: 'Đang diễn ra',
+      label: 'Đang mở',
       className: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
       muted: false,
     }
   return {
-    label: 'Đã kết thúc',
+    label: 'Đã đóng',
     className: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
     muted: true,
   }
@@ -211,20 +209,41 @@ function reflectionBadge(w: SubmissionWindow) {
   }
 }
 
-function ReflectionWindowLine({ w, className }: { w: SubmissionWindow; className?: string }) {
+/** Ngày đóng ngắn gọn: "03/12" cùng năm với ngày mở, đủ năm nếu khác năm. */
+function shortCloseDate(w: SubmissionWindow): string {
+  const sameYear = w.closeDateIso.slice(0, 4) === w.openDateIso.slice(0, 4)
+  return formatDateIsoVi(w.closeDateIso).slice(0, sameYear ? 5 : 10)
+}
+
+/** "Mở 08:00 → hạn chót 17:00 · 03/12" (phản tư) / "Mở 08:00 → đóng 17:00 · 03/12 · 60 phút/lượt" (thi). */
+function WindowLine({
+  w,
+  durationMinutes,
+  className,
+}: {
+  w: SubmissionWindow
+  /** Có = lịch thi (khung vào thi + phút làm bài mỗi lượt); không = đợt nộp bài phản tư. */
+  durationMinutes?: number
+  className?: string
+}) {
+  const isExam = durationMinutes != null
   const sameDay = w.closeDateIso === w.openDateIso
+  const range = `${formatWindowPoint(w.openDateIso, w.openTime)} đến ${formatWindowPoint(w.closeDateIso, w.closeTime)} (${formatWindowLength(w.closeMs - w.openMs)})`
   return (
     <p
       className={cn('tabular-nums', className)}
-      title={`Học viên nộp bài từ ${formatWindowPoint(w.openDateIso, w.openTime)} đến ${formatWindowPoint(w.closeDateIso, w.closeTime)} (${formatWindowLength(w.closeMs - w.openMs)})`}
+      title={
+        isExam
+          ? `Học viên được bắt đầu làm bài từ ${range}; mỗi lượt làm ${durationMinutes} phút`
+          : `Học viên nộp bài từ ${range}`
+      }
     >
-      Mở {w.openTime} → hạn chót{' '}
+      Mở {w.openTime} → {isExam ? 'đóng' : 'hạn chót'}{' '}
       <span className="font-semibold text-foreground">
         {w.closeTime}
-        {sameDay
-          ? ''
-          : ` · ${formatDateIsoVi(w.closeDateIso).slice(0, w.closeDateIso.slice(0, 4) === w.openDateIso.slice(0, 4) ? 5 : 10)}`}
+        {sameDay ? '' : ` · ${shortCloseDate(w)}`}
       </span>
+      {isExam ? <span> · {durationMinutes} phút/lượt</span> : null}
     </p>
   )
 }
@@ -337,6 +356,28 @@ export function ManagerExamScheduleScreen() {
       submissionDeadline: e.submissionDeadline,
     })
   }
+  /** Khung vào thi + phút làm bài mỗi lượt của lịch thi (BE tính sẵn trong `examWindow`). */
+  function examWindowFor(e: (typeof exams)[number]): ExamWindow {
+    if (e.examWindow) return examWindowFromApi(e.examWindow)
+    const t = toExamTimelineRow(e)
+    const { startMs, endMs } = examEpochBounds(t)
+    return examWindowFromApi({
+      opensAt: new Date(startMs).toISOString(),
+      closesAt: new Date(endMs).toISOString(),
+      durationMinutes: getExamDurationMinutes(t.examQuestions, t.startTime, t.endTime),
+    })
+  }
+  /** Mỗi lịch có đúng 1 khung: nhận bài (phản tư) hoặc vào thi (kèm phút làm bài mỗi lượt). */
+  function windowOf(e: (typeof exams)[number]) {
+    const rw = reflectionWindowFor(e)
+    if (rw) return { w: rw, durationMinutes: undefined, badge: reflectionBadge(rw) }
+    const ew = examWindowFor(e)
+    return {
+      w: ew as SubmissionWindow,
+      durationMinutes: ew.durationMinutes,
+      badge: examWindowBadge(ew),
+    }
+  }
   const [reflectionTarget, setReflectionTarget] = useState<ReflectionWindowTarget | null>(null)
   const openEdit = (e: (typeof exams)[number]) => {
     if (reflectionWindowFor(e)) {
@@ -406,24 +447,20 @@ export function ManagerExamScheduleScreen() {
     try {
       const results = await managerApi.examResultsExport()
       const infos: ExamExportInfo[] = filteredExams.map((e) => {
-        const t = toExamTimelineRow(e)
-        const w = reflectionWindowFor(e)
-        const durationMinutes = w
-          ? null
-          : getExamDurationMinutes(t.examQuestions, t.startTime, t.endTime)
+        // Lịch thi → khung vào thi; phản tư → khung nhận bài (không có phút làm bài).
+        const { w, durationMinutes, badge } = windowOf(e)
         return {
           scheduleId: e.id,
           className: e.className,
           topic: e.topic,
-          dateIso: e.dateIso,
-          startTime: e.startTime,
-          endTime: w
-            ? w.closeDateIso === w.openDateIso
+          dateIso: w.openDateIso,
+          startTime: w.openTime,
+          endTime:
+            w.closeDateIso === w.openDateIso
               ? w.closeTime
-              : `${w.closeTime} ${formatDateIsoVi(w.closeDateIso)}`
-            : addMinutesToHm(t.startTime, durationMinutes ?? 0),
-          durationMinutes,
-          statusLabel: w ? reflectionBadge(w).label : examBadgeForSchedule(t).label,
+              : `${w.closeTime} ${formatDateIsoVi(w.closeDateIso)}`,
+          durationMinutes: durationMinutes ?? null,
+          statusLabel: badge.label,
           location: e.location ?? null,
           graderName: e.examTeacherName || null,
           paperCodes: (e.examPaperIds ?? [])
@@ -471,6 +508,14 @@ export function ManagerExamScheduleScreen() {
   const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null)
   const [selectedPaperIds, setSelectedPaperIds] = useState<string[]>([])
   const [durationInput, setDurationInput] = useState('120')
+  /** Khung vào thi: học viên được bắt đầu làm bài trong khoảng mở → đóng. */
+  const [examWindowDraft, setExamWindowDraft] = useState<SubmissionWindowDraft>(EMPTY_EXAM_WINDOW)
+  // Chọn ngày mở lần đầu → ngày đóng mặc định cùng ngày (đỡ báo lỗi "chưa chọn ngày đóng").
+  const changeExamWindow = (next: SubmissionWindowDraft) =>
+    setExamWindowDraft(
+      next.openDate && !next.closeDate ? { ...next, closeDate: next.openDate } : next
+    )
+  const examWindowError = submissionWindowDraftError(examWindowDraft, 'exam')
   const [criteriaWeights, setCriteriaWeights] = useState<EssayCriteriaWeights>(
     DEFAULT_ESSAY_CRITERIA_WEIGHTS
   )
@@ -482,25 +527,16 @@ export function ManagerExamScheduleScreen() {
   }
 
   const examForm = useForm<{
-    examDate: string
-    examHour: string
-    examMinute: string
     examTeacherQuery: string
     topic: string
   }>({
     defaultValues: {
-      examDate: '',
-      examHour: '08',
-      examMinute: '00',
       examTeacherQuery: '',
       topic: 'Kỳ thi năng lực',
     },
   })
 
   const { setValue: setExamValue, watch: watchExam, reset: resetExamForm } = examForm
-  const watchedExamDate = watchExam('examDate')
-  const watchedExamHour = watchExam('examHour')
-  const watchedExamMinute = watchExam('examMinute')
   const watchedExamTeacherQuery = watchExam('examTeacherQuery')
 
   const [debouncedExamTeacherQuery, setDebouncedExamTeacherQuery] = useState('')
@@ -529,26 +565,11 @@ export function ManagerExamScheduleScreen() {
       },
     ]
   }, [classes])
-  const examEndPreview =
-    watchedExamHour && watchedExamMinute && durationInput
-      ? addMinutesToHm(
-          `${watchedExamHour}:${watchedExamMinute}`,
-          Number.parseInt(durationInput, 10) || 0
-        )
-      : undefined
   const scheduleSummary = (() => {
-    if (!watchedExamDate) return 'Chưa chọn ngày thi'
-    const d = new Date(`${watchedExamDate}T00:00:00`)
-    const day = Number.isNaN(d.getTime())
-      ? watchedExamDate
-      : d.toLocaleDateString('vi-VN', {
-          weekday: 'short',
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-        })
-    const start = `${watchedExamHour}:${watchedExamMinute}`
-    return examEndPreview ? `${day} · ${start}–${examEndPreview}` : `${day} · ${start}`
+    if (!examWindowDraft.openDate) return 'Chưa chọn thời gian mở vào thi'
+    if (examWindowError) return examWindowError
+    const { openDate, openTime, closeDate, closeTime } = examWindowDraft
+    return `Mở ${openTime} ${formatDateIsoVi(openDate)} → đóng ${closeTime} ${formatDateIsoVi(closeDate)}`
   })()
 
   const modalClass = classes.find((c) => c.id === examModalClassId) ?? null
@@ -585,14 +606,18 @@ export function ManagerExamScheduleScreen() {
           setSelectedTeamIds(schedule.targetTeams.map((t) => t.id))
         }
         resetExamForm({
-          examDate: schedule.dateIso,
-          examHour: schedule.startTime.split(':')[0],
-          examMinute: schedule.startTime.split(':')[1],
           examTeacherQuery: '', // will set below
           topic: schedule.topic,
         })
         const t = toExamTimelineRow(schedule)
-        setDurationInput(String(getExamDurationMinutes(t.examQuestions, t.startTime, t.endTime)))
+        const w = examWindowFor(schedule)
+        setExamWindowDraft({
+          openDate: w.openDateIso,
+          openTime: w.openTime,
+          closeDate: w.closeDateIso,
+          closeTime: w.closeTime,
+        })
+        setDurationInput(String(w.durationMinutes))
         setSelectedPaperIds(schedule.examPaperIds ?? [])
         setCriteriaWeights(extractCriteriaWeights(t.examQuestions))
         // Find teacher info if possible
@@ -600,13 +625,11 @@ export function ManagerExamScheduleScreen() {
       }
     } else {
       resetExamForm({
-        examDate: '',
-        examHour: '08',
-        examMinute: '00',
         examTeacherQuery: '',
         topic: 'Kỳ thi năng lực',
       })
       setExamTeacher(null)
+      setExamWindowDraft(EMPTY_EXAM_WINDOW)
       setDurationInput('120')
       setSelectedPaperIds([])
       setCriteriaWeights(DEFAULT_ESSAY_CRITERIA_WEIGHTS)
@@ -621,6 +644,7 @@ export function ManagerExamScheduleScreen() {
     setEditingScheduleId(null)
     resetExamForm()
     setExamTeacher(null)
+    setExamWindowDraft(EMPTY_EXAM_WINDOW)
     setDurationInput('120')
     setSelectedPaperIds([])
     setCriteriaWeights(DEFAULT_ESSAY_CRITERIA_WEIGHTS)
@@ -632,9 +656,9 @@ export function ManagerExamScheduleScreen() {
       toast.error(isTeamTarget ? 'Vui lòng chọn ít nhất 1 team' : 'Vui lòng chọn lớp học')
       return
     }
-    const { examDate, examHour, examMinute, topic } = examForm.getValues()
-    if (!examDate.trim()) {
-      toast.error('Vui lòng chọn ngày giờ kỳ thi')
+    const { topic } = examForm.getValues()
+    if (examWindowError) {
+      toast.error(examWindowError)
       return
     }
 
@@ -658,12 +682,12 @@ export function ManagerExamScheduleScreen() {
       toast.error(`Tổng thang điểm 3 tiêu chí tự luận phải bằng 100% (hiện là ${weightTotal}%)`)
       return
     }
-    const startHm = `${examHour}:${examMinute}`
-
+    // Khung vào thi: mở dateIso + startTime → đóng endDateIso + endTime; durationMinutes = phút mỗi lượt.
     const payload = {
-      dateIso: examDate,
-      startTime: startHm,
-      endTime: addMinutesToHm(startHm, durationMin),
+      dateIso: examWindowDraft.openDate,
+      startTime: examWindowDraft.openTime,
+      endTime: examWindowDraft.closeTime,
+      endDateIso: examWindowDraft.closeDate,
       topic: topic || 'Kỳ thi năng lực',
       isExam: true,
       examTeacherUserId: finalTeacher?.userId,
@@ -851,11 +875,7 @@ export function ManagerExamScheduleScreen() {
               </div>
             ) : (
               pagedExams.map((e) => {
-                const t = toExamTimelineRow(e)
-                const w = reflectionWindowFor(e)
-                const badge = w ? reflectionBadge(w) : examBadgeForSchedule(t)
-                const durMin = getExamDurationMinutes(t.examQuestions, t.startTime, t.endTime)
-                const endHm = addMinutesToHm(t.startTime, durMin)
+                const { w, durationMinutes, badge } = windowOf(e)
                 return (
                   <div key={e.id} className="space-y-3 bg-card p-4">
                     <div className="min-w-0">
@@ -875,15 +895,6 @@ export function ManagerExamScheduleScreen() {
                         )}
                       >
                         {formatViDate(e.dateIso)}
-                        {w ? null : (
-                          <>
-                            {' '}
-                            · {e.startTime} – {endHm}
-                            <span className="ml-1 font-bold text-muted-foreground">
-                              ({durMin} phút)
-                            </span>
-                          </>
-                        )}
                       </p>
                       <span
                         className={cn(
@@ -893,12 +904,11 @@ export function ManagerExamScheduleScreen() {
                       >
                         {badge.label}
                       </span>
-                      {w ? (
-                        <ReflectionWindowLine
-                          w={w}
-                          className="basis-full text-xs text-muted-foreground"
-                        />
-                      ) : null}
+                      <WindowLine
+                        w={w}
+                        durationMinutes={durationMinutes}
+                        className="basis-full text-xs text-muted-foreground"
+                      />
                     </div>
                     <div className="rounded-lg bg-muted/40 px-3 py-2">
                       <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
@@ -1029,11 +1039,8 @@ export function ManagerExamScheduleScreen() {
                   </tr>
                 ) : (
                   pagedExams.map((e) => {
-                    const t = toExamTimelineRow(e)
-                    const w = reflectionWindowFor(e)
-                    const badge = w ? reflectionBadge(w) : examBadgeForSchedule(t)
-                    const durMin = getExamDurationMinutes(t.examQuestions, t.startTime, t.endTime)
-                    const endHm = addMinutesToHm(t.startTime, durMin)
+                    const { w, durationMinutes, badge } = windowOf(e)
+                    const isReflectionRow = durationMinutes == null
                     const graderName = e.examTeacherName || (e.examTeacherUserId ? 'Đã gán' : null)
 
                     return (
@@ -1066,16 +1073,11 @@ export function ManagerExamScheduleScreen() {
                               {badge.label}
                             </span>
                           </div>
-                          {w ? (
-                            <ReflectionWindowLine
-                              w={w}
-                              className="mt-0.5 text-xs text-muted-foreground"
-                            />
-                          ) : (
-                            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                              {e.startTime} – {endHm} ({durMin} phút)
-                            </p>
-                          )}
+                          <WindowLine
+                            w={w}
+                            durationMinutes={durationMinutes}
+                            className="mt-0.5 text-xs text-muted-foreground"
+                          />
                         </td>
                         <td className="px-4 py-3">
                           {graderName ? (
@@ -1142,8 +1144,10 @@ export function ManagerExamScheduleScreen() {
                                   type="button"
                                   size="icon"
                                   variant="ghost"
-                                  aria-label={w ? 'Sửa hạn nộp phản tư' : 'Sửa lịch thi'}
-                                  title={w ? 'Sửa hạn nộp' : 'Sửa'}
+                                  aria-label={
+                                    isReflectionRow ? 'Sửa hạn nộp phản tư' : 'Sửa lịch thi'
+                                  }
+                                  title={isReflectionRow ? 'Sửa hạn nộp' : 'Sửa'}
                                   className="h-8 w-8 rounded-md text-muted-foreground hover:text-foreground"
                                   onClick={() => openEdit(e)}
                                 >
@@ -1214,7 +1218,16 @@ export function ManagerExamScheduleScreen() {
         footer={
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-muted-foreground">
-              <span className="font-semibold tabular-nums text-foreground">{scheduleSummary}</span>
+              <span
+                className={cn(
+                  'font-semibold tabular-nums',
+                  examWindowError && examWindowDraft.openDate
+                    ? 'text-destructive'
+                    : 'text-foreground'
+                )}
+              >
+                {scheduleSummary}
+              </span>
               {' · '}
               {selectedPaperIds.length > 0 ? `${selectedPaperIds.length} đề` : 'chưa chọn đề'}
             </p>
@@ -1324,48 +1337,17 @@ export function ManagerExamScheduleScreen() {
             ) : null}
           </FormSection>
 
-          <FormSection title="Thời gian">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label className={FIELD_LABEL}>Ngày thi</label>
-                <DatePicker
-                  value={watchedExamDate}
-                  onChange={(value) => setExamValue('examDate', value)}
-                  min={toLocalDateInputValue(new Date())}
-                  className="h-10 w-full rounded-xl"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="exam-hour" className={FIELD_LABEL}>
-                  Giờ bắt đầu
-                </label>
-                <div className="flex h-10 items-center gap-1 rounded-xl border border-border bg-background px-3 shadow-sm focus-within:ring-2 focus-within:ring-button/35">
-                  <Input
-                    id="exam-hour"
-                    inputMode="numeric"
-                    aria-label="Giờ"
-                    value={watchedExamHour}
-                    onChange={(e) => setExamValue('examHour', clampTwoDigit(e.target.value, 0, 23))}
-                    className="h-7 w-8 border-none bg-transparent p-0 text-center font-semibold tabular-nums shadow-none focus-visible:ring-0"
-                  />
-                  <span className="font-semibold text-muted-foreground">:</span>
-                  <Input
-                    inputMode="numeric"
-                    aria-label="Phút"
-                    value={watchedExamMinute}
-                    onChange={(e) =>
-                      setExamValue('examMinute', clampTwoDigit(e.target.value, 0, 59))
-                    }
-                    className="h-7 w-8 border-none bg-transparent p-0 text-center font-semibold tabular-nums shadow-none focus-visible:ring-0"
-                  />
-                </div>
-              </div>
-            </div>
-            <ExamDurationField
-              durationInput={durationInput}
-              onDurationChange={setDurationInput}
-              endTimePreview={examEndPreview}
+          <FormSection
+            title="Thời gian thi"
+            description="Học viên được bắt đầu làm bài bất cứ lúc nào trong khung vào thi; từ lúc bắt đầu, mỗi người có đúng số phút làm bài bên dưới."
+          >
+            <SubmissionWindowFields
+              idPrefix="exam-window"
+              variant="exam"
+              value={examWindowDraft}
+              onChange={changeExamWindow}
             />
+            <ExamDurationField durationInput={durationInput} onDurationChange={setDurationInput} />
           </FormSection>
 
           <FormSection

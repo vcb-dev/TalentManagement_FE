@@ -397,6 +397,7 @@ export function useCreateClassSchedule() {
         examPaperIds?: string[]
         durationMinutes?: number
         criteriaWeights?: EssayCriteriaWeights
+        endDateIso?: string
       }
     }) => managerApi.createClassSchedule(classId, input),
     onSuccess: (_d, vars) => {

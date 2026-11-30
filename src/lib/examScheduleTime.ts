@@ -1,6 +1,12 @@
 import type { EssayCriteriaWeights } from '@/features/exam-papers/criteria'
 import { DEFAULT_ESSAY_CRITERIA_WEIGHTS } from '@/features/exam-papers/criteria'
-import { explicitSubmissionDeadlineIso } from '@/features/teacher/submissionDeadline'
+import {
+  dateIsoInVietnam,
+  explicitSubmissionDeadlineIso,
+  timeHmInVietnam,
+  vnEpochMs,
+  type SubmissionWindow,
+} from '@/features/teacher/submissionDeadline'
 
 /** Chuẩn hóa thời lượng & hiển thị khoảng thi (theo đề đã gán hoặc endTime trong DB). */
 
@@ -150,6 +156,11 @@ export function getExamDurationMinutes(
   return 120
 }
 
+/**
+ * Khung vào thi của lịch (mở → đóng), cùng quy tắc BE `resolveExamWindow`: đóng =
+ * `examQuestions.endDateIso` + endTime → endTime cùng ngày → (lịch cũ qua nửa đêm) mở + thời lượng.
+ * Chỉ dùng khi API chưa trả `examWindow`.
+ */
 export function examEpochBounds(e: {
   dateIso: string
   startTime: string
@@ -157,34 +168,42 @@ export function examEpochBounds(e: {
   examQuestions?: unknown
   classExamQuestions?: unknown
 }): { startMs: number; endMs: number } {
-  const startMs = new Date(`${e.dateIso}T${e.startTime}:00`).getTime()
-  // Lịch "hạn nộp" có deadline tường minh (gia hạn sang ngày khác) — không suy từ thời lượng.
+  const startMs = vnEpochMs(e.dateIso, e.startTime)
   const deadlineIso = explicitSubmissionDeadlineIso(e)
   if (deadlineIso) return { startMs, endMs: new Date(deadlineIso).getTime() }
+  const sameDayEndMs = e.endTime ? vnEpochMs(e.dateIso, e.endTime) : Number.NaN
+  if (sameDayEndMs > startMs) return { startMs, endMs: sameDayEndMs }
   const dur = getExamDurationMinutes(
     e.examQuestions,
     e.startTime,
     e.endTime ?? null,
     e.classExamQuestions
   )
-  const endMs = startMs + dur * 60_000
-  return { startMs, endMs }
+  return { startMs, endMs: startMs + dur * 60_000 }
 }
 
-export type ExamLiveStatus = 'upcoming' | 'live' | 'past'
+/** Khung vào thi BE trả về (`examWindow` của /all-exams, các trường cùng tên của /me/exam-schedule). */
+export type ExamWindowApi = { opensAt: string; closesAt: string; durationMinutes: number }
 
-export function examLiveStatus(
-  nowMs: number,
-  e: {
-    dateIso: string
-    startTime: string
-    endTime?: string | null
-    examQuestions?: unknown
-    classExamQuestions?: unknown
+/** Khung vào thi + số phút làm bài mỗi lượt, cùng dạng `SubmissionWindow` để dùng chung hiển thị. */
+export type ExamWindow = SubmissionWindow & { durationMinutes: number }
+
+export function examWindowFromApi(w: ExamWindowApi): ExamWindow {
+  return {
+    openDateIso: dateIsoInVietnam(w.opensAt),
+    openTime: timeHmInVietnam(w.opensAt),
+    closeDateIso: dateIsoInVietnam(w.closesAt),
+    closeTime: timeHmInVietnam(w.closesAt),
+    openMs: new Date(w.opensAt).getTime(),
+    closeMs: new Date(w.closesAt).getTime(),
+    durationMinutes: w.durationMinutes,
   }
-): ExamLiveStatus {
-  const { startMs, endMs } = examEpochBounds(e)
-  if (nowMs < startMs) return 'upcoming'
-  if (nowMs < endMs) return 'live'
-  return 'past'
+}
+
+/** "1 giờ 30 phút" / "45 phút" — thời gian làm bài của một lượt. */
+export function formatDurationVi(minutes: number): string {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (!h) return `${m} phút`
+  return m ? `${h} giờ ${m} phút` : `${h} giờ`
 }

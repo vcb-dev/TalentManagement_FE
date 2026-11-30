@@ -15,6 +15,8 @@ export type BulkExamScheduleInput = {
   location?: string | null
   paperIds?: string[]
   durationMinutes?: number
+  /** Ngày đóng khung vào thi (giờ đóng = endTime). */
+  endDateIso?: string
   dryRun?: boolean
 }
 

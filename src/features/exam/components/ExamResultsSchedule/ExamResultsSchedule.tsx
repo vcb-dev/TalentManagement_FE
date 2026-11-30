@@ -1,6 +1,6 @@
 ﻿import { format } from 'date-fns'
 import { vi } from 'date-fns/locale'
-import { ArrowRight, Building2, Calendar, Clock, Link2, MapPin, Shield } from 'lucide-react'
+import { ArrowRight, Building2, Calendar, Clock, Link2, Shield, Timer } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { ProgressStar } from '@/components/shared/ProgressStar/ProgressStar'
@@ -47,6 +47,21 @@ function formatViTime(iso: string): string {
   return format(new Date(iso), 'HH:mm', { locale: vi })
 }
 
+/** "08:00 Thứ Hai, 01/12/2026" — mốc mở/đóng của khung vào thi. */
+function formatViPoint(iso: string): string {
+  return format(new Date(iso), 'HH:mm EEEE, dd/MM/yyyy', { locale: vi })
+}
+
+/** Làm mới mỗi 30 giây để nút "Vào làm bài" tự mở/đóng đúng giờ khi đang để trang. */
+function useNowMs(intervalMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(id)
+  }, [intervalMs])
+  return now
+}
+
 function cleanExamTitle(title: string): string {
   return title.replace(/\s*\((?:[a-z_]+\s*->\s*[a-z_]+)\)\s*$/i, '').trim()
 }
@@ -78,6 +93,7 @@ export function ExamResultsSchedule({
 }: ExamResultsScheduleProps) {
   const filterForm = useForm<{ yearFilter: string }>({ defaultValues: { yearFilter: 'all' } })
   const yearFilter = useWatch({ control: filterForm.control, name: 'yearFilter' }) ?? 'all'
+  const nowMs = useNowMs()
   const deferredYearFilter = useDeferredValue(yearFilter)
   const [questionBankClassIds, setQuestionBankClassIds] = useState<Set<string>>(new Set())
   const [submittedExamMap, setSubmittedExamMap] = useState<Map<string, string>>(new Map())
@@ -287,18 +303,28 @@ export function ExamResultsSchedule({
               (myEnrolledClassId ? questionBankClassIds.has(myEnrolledClassId) : false)
             const submissionId = exam.submissionId
             const isSubmitted = !!submissionId
-            const isStarted =
-              exam.status === 'IN_PROGRESS' || new Date() >= new Date(exam.scheduledAt)
-            const canOpenExam =
-              exam.status === 'COMPLETED' || isSubmitted || (hasQuestionBank && isStarted)
-            const actionLabel =
-              exam.status === 'COMPLETED' || isSubmitted
-                ? 'Xem bài làm'
-                : !hasQuestionBank
-                  ? 'Chưa có bài thi'
-                  : isStarted
+            // Khung vào thi: được BẮT ĐẦU trong [mở, đóng); lượt đang làm dở thì làm tiếp tới hết giờ.
+            const opensMs = exam.opensAt ? Date.parse(exam.opensAt) : Date.parse(exam.scheduledAt)
+            const closesMs = exam.closesAt ? Date.parse(exam.closesAt) : Number.POSITIVE_INFINITY
+            const attemptDeadlineMs = exam.attemptDeadline ? Date.parse(exam.attemptDeadline) : null
+            const isAttemptRunning = attemptDeadlineMs != null && nowMs < attemptDeadlineMs
+            const isEntryOpen =
+              !attemptDeadlineMs &&
+              (exam.status === 'IN_PROGRESS' || nowMs >= opensMs) &&
+              nowMs < closesMs
+            const isFinished = exam.status === 'COMPLETED' || isSubmitted
+            const canOpenExam = isFinished || (hasQuestionBank && (isAttemptRunning || isEntryOpen))
+            const actionLabel = isFinished
+              ? 'Xem bài làm'
+              : !hasQuestionBank
+                ? 'Chưa có bài thi'
+                : isAttemptRunning
+                  ? 'Tiếp tục làm bài'
+                  : isEntryOpen
                     ? 'Vào làm bài'
-                    : 'Chưa đến giờ thi'
+                    : nowMs < opensMs
+                      ? 'Chưa đến giờ mở'
+                      : 'Đã hết giờ vào thi'
             return (
               <div
                 key={exam.id}
@@ -329,18 +355,65 @@ export function ExamResultsSchedule({
                   </p>
                 </div>
                 <div className="mb-8 space-y-3">
-                  <div className="flex items-center gap-3 text-sm text-foreground">
-                    <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span>{formatViWeekdayDate(exam.scheduledAt)}</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-sm text-foreground">
-                    <Clock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span>Bắt đầu {formatViTime(exam.scheduledAt)}</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-sm text-foreground">
-                    <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span>Theo lịch hệ thống VCB HRM</span>
-                  </div>
+                  {exam.opensAt && exam.closesAt ? (
+                    <>
+                      <div className="flex items-start gap-3 text-sm text-foreground">
+                        <Calendar
+                          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
+                        <span>
+                          Mở vào thi:{' '}
+                          <span className="font-semibold">{formatViPoint(exam.opensAt)}</span>
+                        </span>
+                      </div>
+                      <div className="flex items-start gap-3 text-sm text-foreground">
+                        <Clock
+                          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
+                        <span>
+                          Đóng vào thi:{' '}
+                          <span className="font-semibold">{formatViPoint(exam.closesAt)}</span>
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-3 text-sm text-foreground">
+                        <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <span>{formatViWeekdayDate(exam.scheduledAt)}</span>
+                      </div>
+                      <div className="flex items-center gap-3 text-sm text-foreground">
+                        <Clock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <span>Bắt đầu {formatViTime(exam.scheduledAt)}</span>
+                      </div>
+                    </>
+                  )}
+                  {exam.durationMinutes ? (
+                    <div className="flex items-start gap-3 text-sm text-foreground">
+                      <Timer
+                        className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                      <span>
+                        {isAttemptRunning && attemptDeadlineMs != null ? (
+                          <>
+                            Đang làm — nộp trước{' '}
+                            <span className="font-semibold">
+                              {formatViTime(new Date(attemptDeadlineMs).toISOString())}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            Thời gian làm bài:{' '}
+                            <span className="font-semibold">{exam.durationMinutes} phút</span>, tính
+                            từ lúc bạn bắt đầu
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
                 {!membersInClass && (
                   <Button

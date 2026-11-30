@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { examEpochBounds } from '@/lib/examScheduleTime'
+import { examEpochBounds, examWindowFromApi, formatDurationVi } from '@/lib/examScheduleTime'
 import {
   addDaysToDateIso,
   buildSubmissionDeadlineIso,
@@ -148,5 +148,70 @@ describe('khung nhận bài phản tư', () => {
     expect(submissionWindowDraftError({ ...base, openDate: '', closeTime: '23:59' })).toMatch(
       /ngày mở/
     )
+  })
+})
+
+describe('khung vào thi', () => {
+  it('examEpochBounds: đóng theo endDateIso + endTime (giờ VN), lịch cũ đóng lúc endTime cùng ngày', () => {
+    expect(
+      examEpochBounds({
+        dateIso: '2026-12-01',
+        startTime: '08:00',
+        endTime: '17:00',
+        examQuestions: { duration: 60, endDateIso: '2026-12-03' },
+      })
+    ).toEqual({
+      startMs: Date.parse('2026-12-01T01:00:00.000Z'),
+      endMs: Date.parse('2026-12-03T10:00:00.000Z'),
+    })
+    expect(
+      examEpochBounds({
+        dateIso: '2026-11-20',
+        startTime: '09:00',
+        endTime: '11:00',
+        examQuestions: { duration: 120 },
+      }).endMs
+    ).toBe(Date.parse('2026-11-20T04:00:00.000Z'))
+    // Lịch cũ qua nửa đêm (23:00 + 120′ lưu endTime 01:00) → mở + thời lượng.
+    expect(
+      examEpochBounds({
+        dateIso: '2026-11-20',
+        startTime: '23:00',
+        endTime: '01:00',
+        examQuestions: { duration: 120 },
+      }).endMs
+    ).toBe(Date.parse('2026-11-20T18:00:00.000Z'))
+  })
+
+  it('examWindowFromApi đổi ISO của BE sang ngày/giờ Việt Nam', () => {
+    expect(
+      examWindowFromApi({
+        opensAt: '2026-12-01T01:00:00.000Z',
+        closesAt: '2026-12-03T16:59:00.000Z',
+        durationMinutes: 45,
+      })
+    ).toEqual({
+      openDateIso: '2026-12-01',
+      openTime: '08:00',
+      closeDateIso: '2026-12-03',
+      closeTime: '23:59',
+      openMs: Date.parse('2026-12-01T01:00:00.000Z'),
+      closeMs: Date.parse('2026-12-03T16:59:00.000Z'),
+      durationMinutes: 45,
+    })
+  })
+
+  it('kiểm tra khung vào thi đang soạn + hiển thị thời lượng', () => {
+    const base = { openDate: '2026-12-01', openTime: '08:00', closeDate: '2026-12-01' }
+    expect(submissionWindowDraftError({ ...base, closeTime: '08:00' }, 'exam')).toMatch(
+      /đóng vào thi phải sau/
+    )
+    expect(
+      submissionWindowDraftError({ ...base, closeDate: '', closeTime: '23:59' }, 'exam')
+    ).toMatch(/ngày đóng vào thi/)
+    expect(submissionWindowDraftError({ ...base, closeTime: '23:59' }, 'exam')).toBeNull()
+    expect(formatDurationVi(45)).toBe('45 phút')
+    expect(formatDurationVi(120)).toBe('2 giờ')
+    expect(formatDurationVi(90)).toBe('1 giờ 30 phút')
   })
 })

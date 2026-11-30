@@ -11,6 +11,12 @@ export const examSummaryApiSchema = z.object({
   score: z.number().nullable().optional(),
   outcome: z.string().nullable().optional(),
   submissionId: z.string().uuid().optional(),
+  /** Khung vào thi (ISO) + số phút làm bài mỗi lượt — chỉ có với lịch thi theo lịch. */
+  opensAt: z.string().optional(),
+  closesAt: z.string().optional(),
+  durationMinutes: z.number().int().optional(),
+  /** Lượt đang làm dở: hạn nộp = lúc bắt đầu + thời gian làm bài. */
+  attemptDeadline: z.string().optional(),
 })
 
 export type ExamScheduleRow = z.infer<typeof examSummaryApiSchema>

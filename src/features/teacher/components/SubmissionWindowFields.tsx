@@ -18,11 +18,62 @@ export type SubmissionWindowDraft = {
   closeTime: string
 }
 
-export function submissionWindowDraftError(d: SubmissionWindowDraft): string | null {
-  if (!d.openDate) return 'Chọn ngày mở nhận bài.'
-  if (!d.closeDate) return 'Chọn ngày của hạn chót.'
+/**
+ * `submission`: khung nộp bài phản tư (mở nhận bài → hạn chót).
+ * `exam`: khung vào thi — học viên được BẮT ĐẦU làm bài trong khoảng này, mỗi lượt có số phút riêng.
+ */
+export type SubmissionWindowVariant = 'submission' | 'exam'
+
+const WINDOW_COPY: Record<
+  SubmissionWindowVariant,
+  {
+    open: string
+    close: string
+    openTime: string
+    closeTime: string
+    presets: string
+    summary: string
+    closedAlready: string
+    missingOpen: string
+    missingClose: string
+    closeBeforeOpen: string
+  }
+> = {
+  submission: {
+    open: 'Mở nhận bài',
+    close: 'Hạn chót nộp bài',
+    openTime: 'Giờ mở nhận bài',
+    closeTime: 'Giờ hạn chót',
+    presets: 'Hạn chót nhanh (23:59):',
+    summary: 'Học viên nộp bài từ',
+    closedAlready: 'Hạn chót này đã qua — học viên chưa nộp sẽ không nộp được nữa.',
+    missingOpen: 'Chọn ngày mở nhận bài.',
+    missingClose: 'Chọn ngày của hạn chót.',
+    closeBeforeOpen: 'Hạn chót phải sau thời điểm mở nhận bài.',
+  },
+  exam: {
+    open: 'Mở vào thi',
+    close: 'Đóng vào thi',
+    openTime: 'Giờ mở vào thi',
+    closeTime: 'Giờ đóng vào thi',
+    presets: 'Đóng nhanh (23:59):',
+    summary: 'Học viên được bắt đầu làm bài từ',
+    closedAlready: 'Thời điểm đóng này đã qua — học viên chưa vào thi sẽ không vào được nữa.',
+    missingOpen: 'Chọn ngày mở vào thi.',
+    missingClose: 'Chọn ngày đóng vào thi.',
+    closeBeforeOpen: 'Thời điểm đóng vào thi phải sau thời điểm mở.',
+  },
+}
+
+export function submissionWindowDraftError(
+  d: SubmissionWindowDraft,
+  variant: SubmissionWindowVariant = 'submission'
+): string | null {
+  const copy = WINDOW_COPY[variant]
+  if (!d.openDate) return copy.missingOpen
+  if (!d.closeDate) return copy.missingClose
   if (vnEpochMs(d.closeDate, d.closeTime) <= vnEpochMs(d.openDate, d.openTime)) {
-    return 'Hạn chót phải sau thời điểm mở nhận bài.'
+    return copy.closeBeforeOpen
   }
   return null
 }
@@ -114,15 +165,18 @@ export function SubmissionWindowFields({
   labelClassName,
   controlClassName,
   idPrefix,
+  variant = 'submission',
 }: {
   value: SubmissionWindowDraft
   onChange: (next: SubmissionWindowDraft) => void
   labelClassName?: string
   controlClassName?: string
   idPrefix: string
+  variant?: SubmissionWindowVariant
 }) {
+  const copy = WINDOW_COPY[variant]
   const set = (patch: Partial<SubmissionWindowDraft>) => onChange({ ...value, ...patch })
-  const error = submissionWindowDraftError(value)
+  const error = submissionWindowDraftError(value, variant)
   const openMs = value.openDate ? vnEpochMs(value.openDate, value.openTime) : NaN
   const closeMs = value.closeDate ? vnEpochMs(value.closeDate, value.closeTime) : NaN
   const closedAlready = !error && closeMs <= Date.now()
@@ -134,7 +188,7 @@ export function SubmissionWindowFields({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <fieldset className="min-w-0 space-y-1.5">
           <legend id={`${idPrefix}-open`} className={label}>
-            Mở nhận bài
+            {copy.open}
           </legend>
           <div className="flex gap-2">
             <DatePicker
@@ -155,7 +209,7 @@ export function SubmissionWindowFields({
               className={dateClass}
             />
             <TimeHmInput
-              label="Giờ mở nhận bài"
+              label={copy.openTime}
               value={value.openTime}
               onChange={(openTime) => set({ openTime })}
               className={controlClassName}
@@ -164,7 +218,7 @@ export function SubmissionWindowFields({
         </fieldset>
         <fieldset className="min-w-0 space-y-1.5">
           <legend id={`${idPrefix}-close`} className={label}>
-            Hạn chót nộp bài
+            {copy.close}
           </legend>
           <div className="flex gap-2">
             <DatePicker
@@ -174,7 +228,7 @@ export function SubmissionWindowFields({
               className={dateClass}
             />
             <TimeHmInput
-              label="Giờ hạn chót"
+              label={copy.closeTime}
               value={value.closeTime}
               onChange={(closeTime) => set({ closeTime })}
               className={controlClassName}
@@ -186,9 +240,9 @@ export function SubmissionWindowFields({
       <div
         className="flex flex-wrap items-center gap-1.5"
         role="group"
-        aria-label="Chọn nhanh hạn chót"
+        aria-label={variant === 'exam' ? 'Chọn nhanh giờ đóng vào thi' : 'Chọn nhanh hạn chót'}
       >
-        <span className="mr-1 text-xs text-muted-foreground">Hạn chót nhanh (23:59):</span>
+        <span className="mr-1 text-xs text-muted-foreground">{copy.presets}</span>
         {DEADLINE_PRESETS.map((p) => {
           const target = value.openDate ? addDaysToDateIso(value.openDate, p.days) : ''
           const selected = !!target && value.closeDate === target && value.closeTime === END_OF_DAY
@@ -224,7 +278,7 @@ export function SubmissionWindowFields({
         <div className="flex items-start gap-2 rounded-xl border border-button/20 bg-button/5 px-3 py-2.5 text-sm text-foreground">
           <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-button" aria-hidden />
           <p className="min-w-0">
-            Học viên nộp bài từ{' '}
+            {copy.summary}{' '}
             <span className="font-semibold tabular-nums">
               {formatWindowPoint(value.openDate, value.openTime)}
             </span>{' '}
@@ -238,7 +292,7 @@ export function SubmissionWindowFields({
             </span>
             {closedAlready ? (
               <span className="mt-1 block text-xs font-semibold text-warning">
-                Hạn chót này đã qua — học viên chưa nộp sẽ không nộp được nữa.
+                {copy.closedAlready}
               </span>
             ) : null}
           </p>

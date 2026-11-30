@@ -147,10 +147,16 @@ export function useStartExam() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: { classId?: string; scheduleId?: string }) => examApi.startExam(data),
-    retry: 2,
+    // Lỗi mạng/5xx thì thử lại; 4xx (chưa mở / hết giờ vào thi, không đủ điều kiện) báo ngay.
+    retry: (failureCount, error) => {
+      const status = (error as { response?: { status?: number } })?.response?.status
+      return failureCount < 2 && !(status != null && status >= 400 && status < 500)
+    },
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000), // 1s, 2s
     onSuccess: (_data, variables) => {
       void qc.invalidateQueries({ queryKey: ['my_exam_submissions'] })
+      // Trạng thái lịch thi (đang làm dở + hạn của lượt) đổi ngay khi bắt đầu.
+      void qc.invalidateQueries({ queryKey: examKeys.all })
       // Đề thi (lớp Editor) chỉ được gán khi submission được tạo — phải refetch
       // để lấy đề vừa gán, nếu không màn làm bài sẽ không bao giờ nhận được bank.
       if (variables.scheduleId) {
