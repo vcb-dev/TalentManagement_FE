@@ -26,15 +26,15 @@ function EmployeeDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center gap-4">
-        <RefreshCw className="h-8 w-8 animate-spin text-primary/40" />
-        <span className="font-bold tracking-wide text-xs uppercase">Đang tải hồ sơ…</span>
+      <div className="flex h-full flex-col items-center justify-center gap-4 text-muted-foreground">
+        <RefreshCw className="h-8 w-8 animate-spin text-[#006C49]/40" />
+        <span className="text-sm font-medium">Đang tải hồ sơ…</span>
       </div>
     )
   }
   if (!data) {
     return (
-      <div className="p-4 text-sm text-[#991B1B]">
+      <div className="p-6 text-sm text-[#991B1B]">
         Không tìm thấy nhân viên hoặc lỗi tải dữ liệu.
       </div>
     )

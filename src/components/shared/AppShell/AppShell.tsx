@@ -47,6 +47,9 @@ export function AppShell({ children, title }: AppShellProps) {
   /** CSKH Audit — full width + khóa scroll ngoài; các tab khác scroll/fit theo nội dung. */
   const cskhAuditLayout = pathname.startsWith('/cskh-quality') && cskhTab === 'audit'
   const wideMain = pathname.startsWith('/cskh-quality') && cskhTab !== 'config'
+  const profileFitScreen =
+    pathname === '/profile' ||
+    /^\/hr-admin\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i.test(pathname)
   /** Không dùng sidebar — điều hướng bằng header ngang. */
   const compactNavNoSidebar =
     user?.role === 'MEMBER' ||
@@ -203,14 +206,18 @@ export function AppShell({ children, title }: AppShellProps) {
               ? cskhAuditLayout
                 ? 'h-full overflow-y-hidden p-3 sm:p-4'
                 : 'h-full min-h-0 overflow-hidden p-2 sm:p-3'
-              : 'overflow-y-auto p-6'
+              : profileFitScreen
+                ? 'h-full overflow-hidden'
+                : 'overflow-y-auto p-6'
           )}
         >
           <div
             key={pathname}
             className={cn(
               'mx-auto w-full animate-page-entrance',
-              wideMain ? 'flex h-full min-h-0 max-w-none flex-col' : 'max-w-full'
+              wideMain || profileFitScreen
+                ? 'flex h-full min-h-0 max-w-none flex-col'
+                : 'max-w-full'
             )}
           >
             {children}

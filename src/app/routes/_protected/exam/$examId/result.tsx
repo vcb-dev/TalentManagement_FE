@@ -24,6 +24,7 @@ import { useMyEnrolledClass } from '@/features/learning-path/hooks'
 import { useAuthStore } from '@/stores/auth.store'
 import { extractCriteriaWeights, inferDurationMinutesFromStartEnd } from '@/lib/examScheduleTime'
 import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
+import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
 import { cn } from '@/lib/utils'
 
 const DEFAULT_DURATION_SECONDS = 60 * 60 // 1 tiếng mặc định
@@ -84,9 +85,7 @@ const ExamQuestionCard = memo(function ExamQuestionCard({
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
-      <p className="text-sm font-semibold text-foreground">
-        Câu {idx + 1}: {q.stem}
-      </p>
+      <QuestionStem stem={q.stem} index={idx} />
       {q.options.length > 0 ? (
         <Form {...optionForm}>
           <RadioGroupController

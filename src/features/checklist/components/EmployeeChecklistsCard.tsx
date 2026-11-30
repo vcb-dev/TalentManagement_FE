@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ClipboardCheck, Eye, FileText, Loader2 } from 'lucide-react'
+import { Eye, FileText, Loader2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ProfileCard } from '@/features/profile/components/ProfileLayout'
 import { usePermission } from '@/hooks/usePermission'
 import { formatChecklistTime, personName } from '../checklistAnswers'
 import { useEmployeeChecklists } from '../hooks'
@@ -30,19 +31,10 @@ export function EmployeeChecklistsCard({ employeeId }: { employeeId: string }) {
   if (!canView) return null
 
   return (
-    <section className="rounded-3xl border border-slate-200/60 bg-white p-8 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/50">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <ClipboardCheck className="h-5 w-5" aria-hidden />
-        </div>
-        <div>
-          <h2 className="text-lg font-bold text-foreground">Checklist</h2>
-          <p className="text-xs text-muted-foreground">
-            Bản nhân sự tự điền và bản trưởng nhóm phụ trách điền — chỉ admin xem được tất cả.
-          </p>
-        </div>
-      </div>
-
+    <ProfileCard
+      title="Checklist"
+      description="Bản nhân sự tự điền và bản trưởng nhóm phụ trách điền."
+    >
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -53,11 +45,11 @@ export function EmployeeChecklistsCard({ employeeId }: { employeeId: string }) {
           Chưa có checklist nào áp dụng cho team của nhân sự này.
         </p>
       ) : (
-        <ul className="divide-y divide-border/70">
+        <ul className="@container divide-y divide-border/70">
           {data.items.map((item) => (
             <li
               key={item.template.id}
-              className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 py-3 @xl:flex-row @xl:items-center @xl:justify-between"
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -81,7 +73,7 @@ export function EmployeeChecklistsCard({ employeeId }: { employeeId: string }) {
                 ) : null}
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-button hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#006C49] hover:underline dark:text-emerald-400"
                   onClick={() => setPreviewing(item.template)}
                 >
                   <FileText className="size-3.5" aria-hidden />
@@ -91,11 +83,11 @@ export function EmployeeChecklistsCard({ employeeId }: { employeeId: string }) {
               {item.responses.length === 0 ? (
                 <span className="text-xs font-medium text-warning">Chưa điền</span>
               ) : (
-                <ul className="space-y-1 sm:text-right">
+                <ul className="space-y-1 @xl:text-right">
                   {item.responses.map((r) => (
                     <li
                       key={r.id}
-                      className="flex items-center gap-2 text-xs text-muted-foreground sm:justify-end"
+                      className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground @xl:justify-end"
                     >
                       <span>
                         {r.respondent.id === data.employee.id
@@ -107,7 +99,7 @@ export function EmployeeChecklistsCard({ employeeId }: { employeeId: string }) {
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-7 gap-1 px-2"
+                        className="h-7 min-h-7 gap-1 rounded-md px-2 text-xs font-medium text-[#006C49] hover:bg-[#006C49]/10 hover:text-[#006C49] dark:text-emerald-400"
                         onClick={() =>
                           setViewing({
                             title: item.template.title,
@@ -132,7 +124,7 @@ export function EmployeeChecklistsCard({ employeeId }: { employeeId: string }) {
       <ChecklistResponseDialog target={viewing} onClose={() => setViewing(null)} />
 
       <Dialog open={previewing !== null} onOpenChange={(open) => !open && setPreviewing(null)}>
-        {/* 80vh: chừa chỗ cho thanh "Lưu thay đổi" cố định ở đáy hồ sơ; pt-12 để nút đóng không bị thẻ tiêu đề che. */}
+        {/* pt-12 để nút đóng không bị thẻ tiêu đề che. */}
         <DialogContent className="max-h-[80vh] overflow-y-auto bg-slate-50 pt-12 sm:max-w-3xl dark:bg-slate-950">
           <DialogHeader className="sr-only">
             <DialogTitle>{previewing?.title ?? 'Xem form'}</DialogTitle>
@@ -149,6 +141,6 @@ export function EmployeeChecklistsCard({ employeeId }: { employeeId: string }) {
           ) : null}
         </DialogContent>
       </Dialog>
-    </section>
+    </ProfileCard>
   )
 }

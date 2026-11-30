@@ -3,8 +3,6 @@ import { FormProvider, useForm, useWatch, type Control } from 'react-hook-form'
 import type { EmployeeEntity } from '@/features/hr-admin/api'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog/ConfirmDialog'
-import { EmployeeAvatar } from '@/components/shared/EmployeeAvatar'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DateController,
@@ -12,11 +10,38 @@ import {
   SelectController,
   TextareaController,
 } from '@/components/ui/form-controllers'
-import { Input } from '@/components/ui/input'
 import { SelectGroup, SelectItem, SelectLabel } from '@/components/ui/select'
 import { organizationApi } from '@/features/organization/api'
 import { profileApi } from '@/features/profile/api'
+import {
+  PROFILE_TAB_LABEL,
+  PROFILE_TAB_ORDER,
+  ProfileItemLabel,
+  ProfileMissingBanner,
+  ProfilePageFrame,
+  ProfilePageHeader,
+  ProfilePersonalSummaryCard,
+  ProfileSectionCard,
+  ProfileSummaryRail,
+  ProfileTabBar,
+  WIDE_SLOTS,
+  ageFromBirthDate,
+  formatTenure,
+  isBlankValue,
+  isMultilineSlot,
+  profileCardClass,
+  profileSlotLabel,
+  sectionsOfTab,
+  tabOfSlot,
+  type ProfileFieldItem,
+  type ProfileSectionDef,
+  type ProfileSectionId,
+  type ProfileSlot,
+  type ProfileTabId,
+  type ProfileTone,
+} from '@/features/profile/components/ProfileLayout'
 import { useUploadMePortrait } from '@/features/profile/hooks'
+import { requiredProfileFields } from '@/features/profile/profileCompleteness'
 import {
   formatUserDateForReadonlyDisplay,
   parseStoredDateToInputValue,
@@ -26,7 +51,6 @@ import {
   employeeCodeInputRequiredMessage,
   isDateFormField,
   isEmployeeCodeInputField,
-  isWorkOrgReadonlyField,
   roleMayHaveNoTeam,
   USER_SELF_FORM_SECTIONS,
   type UserSelfFieldSpec,
@@ -39,9 +63,22 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth.store'
 import type { PatchEmployeeInput } from '@/types/api'
 import type { Role } from '@/types/auth'
+import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, RefreshCw, Upload } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  BriefcaseBusiness,
+  Building2,
+  Cake,
+  CalendarDays,
+  ChevronRight,
+  Hash,
+  IdCard,
+  Mail,
+  Phone,
+  UserCheck,
+  Users,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   buildDirectManagerSelectOptions,
@@ -70,7 +107,11 @@ import {
 } from '../../schemas'
 import { teamPositionOptions } from '../../teamPositionOptions'
 import { EMPLOYEE_PATCH_KEYS, type EditEmployeeBody, type EmployeePatchKey } from '../../types'
-import { EMPLOYEE_CARD_STATUSES, EMPLOYEE_CARD_STATUS_LABEL } from '../../employeeCard'
+import {
+  EMPLOYEE_CARD_STATUSES,
+  EMPLOYEE_CARD_STATUS_LABEL,
+  employeeCardStatusLabel,
+} from '../../employeeCard'
 import { EmployeeCardColorField } from '../EmployeeCard'
 import { EmployeePositionField } from '../EmployeePosition'
 import { positionDisplayName } from '../../employeePosition'
@@ -83,26 +124,19 @@ import { CvUploadField } from '../CvAttachmentField'
 import { IdCardPhotoUploadField } from '../IdCardPhotoField'
 import { LoginEmailHint } from '../LoginEmailHint'
 import { LOGIN_EMAIL_FORMAT } from '../../loginEmail'
-import { levelPillText } from '../HrEmployeeList/employeeListUtils'
+import { levelPillText, statusLabelVi } from '../HrEmployeeList/employeeListUtils'
 import { EmployeeLoginCredentialCard } from './EmployeeLoginCredentialCard'
 import { OrgChangeHistory } from './OrgChangeHistory'
 import {
   FieldLabel,
-  ProfileDetailSection,
-  ProfileDetailsCard,
-  ProfileFieldGrid,
-  ProfileFieldGroup,
-  ProfileHeroCard,
-  ProfilePageShell,
-  ProfileStickyActionBar,
   fieldControlClass,
   inputEditable,
-  profilePrimaryActionClass,
+  profileLabelClass,
 } from './profileFormLayout'
 export interface HrEmployeeProfileProps {
   employee: IHrEmployeeProfileState
   /** Mặc định mở tab khi vào từ URL `?mode=edit`. */
-  initialTab?: number
+  initialTab?: ProfileTabId
 }
 export type IHrEmployeeProfileState = MeUserSelf
 
@@ -125,6 +159,7 @@ type EditRecord = Record<EmployeePatchKey, string> & {
 
 /** Tải lên qua endpoint riêng — không gửi trong PATCH để khỏi ghi đè file vừa tải bằng giá trị cũ. */
 const UPLOAD_MANAGED_KEYS: ReadonlySet<EmployeePatchKey> = new Set([
+  'portraitRef',
   'attachmentIdFront',
   'attachmentIdBack',
   'cvAttachmentRef',
@@ -140,8 +175,29 @@ const HR_FORM_SECTIONS = USER_SELF_FORM_SECTIONS.map((section) => ({
   ),
 }))
 
-const fieldStackGap = 'gap-1'
-const fieldBoxClass = ''
+const HR_FIELD_SPEC = new Map<string, UserSelfFieldSpec>(
+  HR_FORM_SECTIONS.flatMap((s) => s.fields.map((f) => [f.key, f] as const))
+)
+
+const DATE_DISPLAY_KEYS: ReadonlySet<MeUserDisplayKey> = new Set<MeUserDisplayKey>([
+  'startDateWork',
+  'leaveDateWork',
+  'birthDate',
+  'profileReviewDate',
+])
+
+const SECTION_NOTE: Partial<Record<ProfileSectionId, string>> = {
+  position: 'Đổi phòng ban, nhóm hoặc vị trí chuyên môn sẽ được ghi vào lịch sử thay đổi tổ chức.',
+  timeline: 'Chọn "Đã nghỉ" sẽ vô hiệu hoá tài khoản sau khi lưu.',
+}
+
+const STATUS_TONE: Record<EmployeeEntity['status'], ProfileTone> = {
+  ACTIVE: 'success',
+  PROBATION: 'warning',
+  RESERVED: 'warning',
+  TRANSFERRED: 'info',
+  INACTIVE: 'neutral',
+}
 
 function emptyEditRecord(): EditRecord {
   return {
@@ -177,7 +233,7 @@ function foldEmploymentStatusText(employmentStatus: string | null | undefined): 
   return (employmentStatus ?? '')
     .trim()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .replace(/đ/gi, 'd')
     .toLowerCase()
 }
@@ -201,87 +257,22 @@ function isEmploymentTransferred(employmentStatus: string | null | undefined): b
 
 function EmploymentStatusField({ control }: { control: Control<EditRecord> }) {
   return (
-    <div
-      className={cn(
-        'flex flex-col rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/30',
-        fieldStackGap
-      )}
+    <SelectController
+      control={control}
+      name="employmentStatusUi"
+      label="Tình trạng làm việc"
+      placeholder="Chọn tình trạng"
+      className="space-y-1.5"
+      labelClassName={profileLabelClass}
+      triggerClassName={cn(fieldControlClass, inputEditable)}
+      customLabel={<FieldLabel>Tình trạng làm việc</FieldLabel>}
     >
-      <SelectController
-        control={control}
-        name="employmentStatusUi"
-        label="Tình trạng làm việc"
-        placeholder="Chọn tình trạng"
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        triggerClassName={cn(fieldControlClass, inputEditable)}
-        customLabel={<FieldLabel>Tình trạng làm việc</FieldLabel>}
-      >
-        {EMPLOYMENT_STATUS_OPTIONS.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectController>
-    </div>
-  )
-}
-
-function ProfileActionButtons({
-  isInactive,
-  canDeactivate,
-  canReactivate,
-  showEmploymentStatusActions,
-  isSaving,
-  patchPending,
-  onDeactivate,
-  onReactivate,
-  onSave,
-}: {
-  isInactive: boolean
-  canDeactivate: boolean
-  canReactivate: boolean
-  showEmploymentStatusActions: boolean
-  isSaving: boolean
-  patchPending: boolean
-  onDeactivate: () => void
-  onReactivate: () => void
-  onSave: () => void
-}) {
-  return (
-    <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-      {!showEmploymentStatusActions && isInactive && canReactivate ? (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isSaving}
-          onClick={onReactivate}
-          className="h-12 w-full rounded-2xl border-primary/30 bg-primary/10 px-6 text-sm font-bold text-primary hover:bg-primary/15 sm:w-auto sm:min-w-[180px]"
-        >
-          Kích hoạt lại
-        </Button>
-      ) : null}
-      {!showEmploymentStatusActions && !isInactive && canDeactivate ? (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isSaving}
-          onClick={onDeactivate}
-          className="h-12 w-full rounded-2xl border-destructive/40 bg-destructive/10 px-6 text-sm font-bold text-destructive hover:bg-destructive/15 sm:w-auto sm:min-w-[180px]"
-        >
-          Hủy hoạt động
-        </Button>
-      ) : null}
-      <Button
-        type="button"
-        disabled={isSaving}
-        onClick={onSave}
-        className={profilePrimaryActionClass}
-      >
-        {patchPending ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : null}
-        {patchPending ? 'Đang lưu…' : 'Lưu thay đổi'}
-      </Button>
-    </div>
+      {EMPLOYMENT_STATUS_OPTIONS.map((o) => (
+        <SelectItem key={o.value} value={o.value}>
+          {o.label}
+        </SelectItem>
+      ))}
+    </SelectController>
   )
 }
 
@@ -340,76 +331,12 @@ function toPatch(
   return body
 }
 
-function workOrgReadonlyValue(employee: IHrEmployeeProfileState, key: MeUserDisplayKey): string {
-  if (key === 'startDateWork') return formatUserDateForReadonlyDisplay(employee.startDateWork)
-  const v = employee[key]
-  return v == null ? '—' : String(v)
-}
-
 function employeeCodeInputRules(required: boolean, label: string) {
   if (!required) return undefined
   return {
     validate: (v: unknown) =>
       String(v ?? '').trim() !== '' || employeeCodeInputRequiredMessage(label),
   }
-}
-
-function ProfileReadonlyInfo({
-  name,
-  label,
-  value,
-  control,
-  required = false,
-}: {
-  name: EmployeePatchKey
-  label: string
-  value: string
-  control: ReturnType<typeof useForm<EditRecord>>['control']
-  required?: boolean
-}) {
-  const rules = employeeCodeInputRules(required, label)
-  return (
-    <div
-      className={cn(
-        'flex flex-col rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/30',
-        fieldStackGap
-      )}
-    >
-      {name === 'teamPosition' ? (
-        <SelectController
-          key={name}
-          control={control}
-          name={name}
-          label={label}
-          placeholder="Chọn loại hợp đồng / vị trí"
-          className={cn('space-y-1.5', fieldBoxClass)}
-          labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-          triggerClassName={cn(fieldControlClass, inputEditable)}
-          customLabel={<FieldLabel>{label}</FieldLabel>}
-        >
-          {teamPositionOptions?.map((j) => (
-            <SelectItem key={j.value} value={j.value}>
-              {j.label}
-            </SelectItem>
-          ))}
-        </SelectController>
-      ) : (
-        <InputController
-          control={control}
-          value={value}
-          name={name}
-          label={label}
-          rules={rules}
-          type="text"
-          autoComplete="off"
-          className={cn('space-y-1.5', fieldBoxClass)}
-          labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-          inputClassName={cn(fieldControlClass, inputEditable)}
-          customLabel={<FieldLabel required={required}>{label}</FieldLabel>}
-        />
-      )}
-    </div>
-  )
 }
 
 /** Chỉ chặn khi HR đổi sang email sai định dạng — email cũ hỏng mà không đổi vẫn lưu được. */
@@ -440,7 +367,7 @@ function LoginEmailField({
           },
         }}
         className="space-y-1.5"
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
+        labelClassName={profileLabelClass}
         inputClassName={cn(fieldControlClass, inputEditable)}
         customLabel={<FieldLabel>{label}</FieldLabel>}
       />
@@ -449,56 +376,54 @@ function LoginEmailField({
   )
 }
 
-function renderField(
-  field: UserSelfFieldSpec,
-  ctx: {
-    employee: IHrEmployeeProfileState
-    control: ReturnType<typeof useForm<EditRecord>>['control']
-    divisions?: Array<{ id: string; name: string }>
-    teams?: Array<{ id: string; name: string }>
-    positions?: Array<{ value: string; label: string }>
-    jobTitles?: Array<{ value: string; label: string }>
-    directManagerOptions?: DirectManagerOption[]
-    teamLeaderGroups?: TeamLeaderOptionGroup[]
-    canEdit: boolean
-    teamOptional: boolean
-  }
-) {
+type EditorCtx = {
+  employee: IHrEmployeeProfileState
+  control: Control<EditRecord>
+  divisions: Array<{ id: string; name: string }>
+  teams: Array<{ id: string; name: string }>
+  jobTitles: Array<{ value: string; label: string }>
+  directManagerOptions: DirectManagerOption[]
+  teamLeaderGroups: TeamLeaderOptionGroup[]
+  canManageCardColors: boolean
+  teamOptional: boolean
+}
+
+const controlClass = cn(fieldControlClass, inputEditable)
+
+function renderEditor(field: UserSelfFieldSpec, ctx: EditorCtx) {
   const {
     employee,
     control,
     divisions,
     teams,
-    positions,
     jobTitles,
     directManagerOptions,
     teamLeaderGroups,
-    canEdit,
+    canManageCardColors,
     teamOptional,
   } = ctx
 
-  if (field.kind === 'portrait') {
-    return null
-  }
-
   const required = isEmployeeCodeInputField(field.key) && !(field.key === 'teamId' && teamOptional)
   const requiredRules = employeeCodeInputRules(required, field.label)
+  const key = field.key as EmployeePatchKey
+  const common = {
+    label: field.label,
+    className: 'space-y-1.5',
+    labelClassName: profileLabelClass,
+  }
 
   if (field.key === 'directManager') {
     return (
       <SelectController
-        key={field.key}
+        {...common}
         control={control}
         name="directManager"
-        label={field.label}
         placeholder="Chọn quản lý trực tiếp"
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        triggerClassName={cn(fieldControlClass, inputEditable)}
+        triggerClassName={controlClass}
         customLabel={<FieldLabel>{field.label}</FieldLabel>}
       >
         <SelectItem value="__none">Chưa chọn</SelectItem>
-        {(directManagerOptions ?? []).map((o) => (
+        {directManagerOptions.map((o) => (
           <SelectItem key={o.value} value={o.value}>
             {o.label}
           </SelectItem>
@@ -510,18 +435,15 @@ function renderField(
   if (field.kind === 'team-leader-select') {
     return (
       <SelectController
-        key={field.key}
+        {...common}
         control={control}
         name="teamLeaderUserId"
-        label={field.label}
         placeholder="Chọn trưởng nhóm phụ trách"
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        triggerClassName={cn(fieldControlClass, inputEditable)}
+        triggerClassName={controlClass}
         customLabel={<FieldLabel>{field.label}</FieldLabel>}
       >
         <SelectItem value={TEAM_LEADER_NONE}>Chưa chọn</SelectItem>
-        {(teamLeaderGroups ?? []).map((g) => (
+        {teamLeaderGroups.map((g) => (
           <SelectGroup key={g.label}>
             <SelectLabel className="text-xs text-muted-foreground">{g.label}</SelectLabel>
             {g.options.map((o) => (
@@ -535,41 +457,16 @@ function renderField(
     )
   }
 
-  if (field.key === 'attachmentIdFront' || field.key === 'attachmentIdBack') {
-    return (
-      <div
-        key={field.key}
-        className="rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/30"
-      >
-        <IdCardPhotoUploadField
-          employeeId={employee.id}
-          field={field.key}
-          label={<FieldLabel>{field.label}</FieldLabel>}
-          objectPath={employee[field.key]}
-          canEdit={canEdit}
-        />
-      </div>
-    )
-  }
-
   if (field.key === 'email') {
-    return (
-      <LoginEmailField
-        key={field.key}
-        control={control}
-        label={field.label}
-        originalEmail={employee.email}
-      />
-    )
+    return <LoginEmailField control={control} label={field.label} originalEmail={employee.email} />
   }
 
   if (field.key === 'identityNumber') {
     return (
       <InputController
-        key={field.key}
+        {...common}
         control={control}
         name="identityNumber"
-        label={field.label}
         rules={{
           validate: (v) => {
             const compact = compactIdentityNumber(String(v ?? ''))
@@ -579,56 +476,39 @@ function renderField(
         inputMode="numeric"
         autoComplete="off"
         placeholder="12 chữ số trên CCCD"
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        inputClassName={cn(fieldControlClass, inputEditable)}
+        inputClassName={controlClass}
         customLabel={<FieldLabel>{field.label}</FieldLabel>}
       />
     )
   }
 
-  if (field.key === 'cvAttachmentRef') {
+  if (field.key === 'teamPosition') {
     return (
-      <div
-        key={field.key}
-        className="rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/30"
-      >
-        <CvUploadField
-          employeeId={employee.id}
-          label={<FieldLabel>{field.label}</FieldLabel>}
-          objectPath={employee.cvAttachmentRef}
-          canEdit={canEdit}
-        />
-      </div>
-    )
-  }
-
-  if (isWorkOrgReadonlyField(field.key)) {
-    return (
-      <ProfileReadonlyInfo
-        name={field.key as EmployeePatchKey}
-        key={field.key}
-        label={field.label}
-        value={workOrgReadonlyValue(employee, field.key)}
+      <SelectController
+        {...common}
         control={control}
-        required={required}
-      />
+        name="teamPosition"
+        placeholder="Chọn loại hợp đồng / vị trí"
+        triggerClassName={controlClass}
+        customLabel={<FieldLabel>{field.label}</FieldLabel>}
+      >
+        {teamPositionOptions.map((j) => (
+          <SelectItem key={j.value} value={j.value}>
+            {j.label}
+          </SelectItem>
+        ))}
+      </SelectController>
     )
   }
-
-  const key = field.key as EmployeePatchKey
 
   if (field.kind === 'card-status-select') {
     return (
       <SelectController
-        key={field.key}
+        {...common}
         control={control}
         name={key}
-        label={field.label}
         placeholder="Chọn tình trạng cấp thẻ"
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        triggerClassName={cn(fieldControlClass, inputEditable)}
+        triggerClassName={controlClass}
         customLabel={<FieldLabel>{field.label}</FieldLabel>}
       >
         <SelectItem value="__none">Chưa cập nhật</SelectItem>
@@ -644,12 +524,11 @@ function renderField(
   if (field.kind === 'card-color-select') {
     return (
       <EmployeeCardColorField
-        key={field.key}
         control={control}
         name={key}
         label={field.label}
         savedColor={employee.employeeCardColor}
-        canManage={canEdit}
+        canManage={canManageCardColors}
       />
     )
   }
@@ -657,18 +536,15 @@ function renderField(
   if (field.kind === 'division-select') {
     return (
       <SelectController
-        key={field.key}
+        {...common}
         control={control}
         name={key}
-        label={field.label}
         placeholder="Chọn phòng ban"
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        triggerClassName={cn(fieldControlClass, inputEditable)}
+        triggerClassName={controlClass}
         customLabel={<FieldLabel>{field.label}</FieldLabel>}
       >
         <SelectItem value="__none">Chưa chọn</SelectItem>
-        {divisions?.map((d) => (
+        {divisions.map((d) => (
           <SelectItem key={d.id} value={d.id}>
             {d.name}
           </SelectItem>
@@ -680,44 +556,18 @@ function renderField(
   if (field.kind === 'team-select') {
     return (
       <SelectController
-        key={field.key}
+        {...common}
         control={control}
         name={key}
-        label={field.label}
         rules={requiredRules}
         placeholder="Chọn nhóm"
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        triggerClassName={cn(fieldControlClass, inputEditable)}
+        triggerClassName={controlClass}
         customLabel={<FieldLabel required={required}>{field.label}</FieldLabel>}
       >
         <SelectItem value="__none">Chưa chọn</SelectItem>
-        {teams?.map((team) => (
+        {teams.map((team) => (
           <SelectItem key={team.id} value={team.id}>
             {team.name}
-          </SelectItem>
-        ))}
-      </SelectController>
-    )
-  }
-
-  if (field.kind === 'position-select') {
-    return (
-      <SelectController
-        key={field.key}
-        control={control}
-        name={key}
-        label={field.label}
-        placeholder={field.key === 'contractType' ? 'Chọn loại hợp đồng / vị trí' : 'Chọn vị trí'}
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        triggerClassName={cn(fieldControlClass, inputEditable)}
-        customLabel={<FieldLabel>{field.label}</FieldLabel>}
-      >
-        <SelectItem value="__none">Chưa chọn</SelectItem>
-        {positions?.map((p) => (
-          <SelectItem key={p.value} value={p.value}>
-            {p.label}
           </SelectItem>
         ))}
       </SelectController>
@@ -727,17 +577,14 @@ function renderField(
   if (field.kind === 'job-title-select') {
     return (
       <SelectController
-        key={field.key}
+        {...common}
         control={control}
         name={key}
-        label={field.label}
         placeholder="Chọn vị trí chuyên môn"
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        triggerClassName={cn(fieldControlClass, inputEditable)}
+        triggerClassName={controlClass}
         customLabel={<FieldLabel>{field.label}</FieldLabel>}
       >
-        {jobTitles?.map((j) => (
+        {jobTitles.map((j) => (
           <SelectItem key={j.value} value={j.value}>
             {j.label}
           </SelectItem>
@@ -749,14 +596,11 @@ function renderField(
   if (isDateFormField(field.key)) {
     return (
       <DateController
-        key={field.key}
+        {...common}
         control={control}
         name={key}
-        label={field.label}
         rules={requiredRules}
-        className={cn('space-y-1.5', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-        datePickerClassName={cn(fieldControlClass, '[color-scheme:light]', inputEditable)}
+        datePickerClassName={cn(controlClass, '[color-scheme:light]')}
         customLabel={<FieldLabel required={required}>{field.label}</FieldLabel>}
       />
     )
@@ -765,14 +609,11 @@ function renderField(
   if (field.multiline) {
     return (
       <TextareaController
-        key={field.key}
+        {...common}
         control={control}
         name={key}
-        label={field.label}
-        className={cn('space-y-1.5 sm:col-span-2 lg:col-span-2', fieldBoxClass)}
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
         textareaClassName={cn(
-          'min-h-[80px] w-full resize-y rounded-lg border px-3 py-2 text-sm leading-relaxed outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/10',
+          'min-h-[80px] w-full resize-y rounded-lg border px-3 py-2 text-sm leading-relaxed outline-none transition-all',
           inputEditable
         )}
         customLabel={<FieldLabel>{field.label}</FieldLabel>}
@@ -781,134 +622,19 @@ function renderField(
   }
   return (
     <InputController
-      key={field.key}
+      {...common}
       control={control}
       name={key}
-      label={field.label}
       rules={requiredRules}
       type="text"
       autoComplete="off"
-      className={cn('space-y-1.5', fieldBoxClass)}
-      labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
-      inputClassName={cn(fieldControlClass, inputEditable)}
+      inputClassName={controlClass}
       customLabel={<FieldLabel required={required}>{field.label}</FieldLabel>}
     />
   )
 }
 
-function ProfileIdentityCard({
-  control,
-  u,
-  positionLabel,
-  currentLevelTitle,
-  departmentDisplayName,
-  portraitUploading,
-  uploadDisabled = false,
-  avatarUploadInputId,
-  onPortraitFile,
-  fallbackUserName,
-  fallbackUserEmail,
-}: {
-  control: Control<EditRecord>
-  u: MeUserSelf
-  /** Tên chức vụ (dữ liệu cũ chưa có chức vụ → nhãn vai trò). */
-  positionLabel: string
-  currentLevelTitle: string
-  departmentDisplayName: string
-  portraitUploading: boolean
-  /** Khoá nút upload khi có thao tác khác đang chạy (không hiện overlay loading trên avatar). */
-  uploadDisabled?: boolean
-  avatarUploadInputId: string
-  onPortraitFile: (file: File) => void
-  fallbackUserName: string
-  fallbackUserEmail: string
-}) {
-  const watchedDisplayName = useWatch({ control, name: 'displayName' }) ?? ''
-  const watchedFullNameLegal = useWatch({ control, name: 'fullNameLegal' }) ?? ''
-  const portraitRef = useWatch({ control, name: 'portraitRef' }) ?? ''
-
-  const displayName = useMemo(() => {
-    const fromForm = watchedDisplayName.trim() || watchedFullNameLegal.trim()
-    if (fromForm) return fromForm
-    return u.displayName?.trim() || u.fullNameLegal?.trim() || fallbackUserName || 'Nhân viên'
-  }, [fallbackUserName, u, watchedDisplayName, watchedFullNameLegal])
-
-  const email = useMemo(() => {
-    return u.email?.trim() || fallbackUserEmail || '—'
-  }, [u, fallbackUserEmail])
-
-  return (
-    <div className="flex flex-col gap-6 md:flex-row md:items-center">
-      <div className="relative shrink-0">
-        <div className="relative h-24 w-24 overflow-hidden rounded-2xl border-4 border-white shadow-xl md:h-28 md:w-28 dark:border-slate-800">
-          <EmployeeAvatar
-            name={displayName}
-            photoUrl={resolvePublicAssetUrl(portraitRef)}
-            className="h-full w-full object-cover text-2xl"
-          />
-          {portraitUploading && (
-            <div className="absolute inset-0 z-[1] flex items-center justify-center bg-black/40 backdrop-blur-sm">
-              <RefreshCw className="h-6 w-6 animate-spin text-white" />
-            </div>
-          )}
-          <Input
-            id={avatarUploadInputId}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            className="sr-only"
-            disabled={portraitUploading || uploadDisabled}
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) onPortraitFile(f)
-              e.target.value = ''
-            }}
-          />
-          <label
-            htmlFor={avatarUploadInputId}
-            className={cn(
-              'absolute bottom-1 right-1 z-[2] flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-primary text-white shadow-md ring-2 ring-white transition-transform hover:scale-110 hover:bg-primary/90 active:scale-95 dark:ring-slate-900',
-              'md:bottom-1.5 md:right-1.5',
-              (portraitUploading || uploadDisabled) && 'pointer-events-none opacity-50'
-            )}
-            aria-label="Tải ảnh đại diện"
-          >
-            <Upload className="h-4 w-4" strokeWidth={2.25} />
-          </label>
-        </div>
-      </div>
-
-      <div className="min-w-0 flex-1 space-y-3">
-        <div>
-          <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-100">
-            {displayName}
-          </h2>
-          <p className="text-sm font-medium text-slate-500">{email}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant="outline"
-            className="h-6 border-indigo-400/30 bg-indigo-500/10 px-2 text-xs font-semibold uppercase tracking-wide text-indigo-600 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-indigo-300"
-          >
-            {positionLabel}
-          </Badge>
-          <div className="flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-            <Building2 className="h-3 w-3" />
-            <span>{departmentDisplayName}</span>
-          </div>
-          <Badge
-            variant="outline"
-            className="h-6 border-fuchsia-400/30 bg-fuchsia-500/10 px-2 text-xs font-semibold uppercase tracking-wide text-fuchsia-600 dark:border-fuchsia-900/50 dark:bg-fuchsia-950/30 dark:text-fuchsia-300"
-          >
-            Cấp độ: {currentLevelTitle}
-          </Badge>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-export function HrEmployeeProfile({ employee }: HrEmployeeProfileProps) {
+export function HrEmployeeProfile({ employee, initialTab = 'overview' }: HrEmployeeProfileProps) {
   const viewer = useAuthStore((s) => s.user)
   const { canId } = usePermission()
   const canDeactivate = canId('hr.employees.deactivate') || canId('hr.employees.edit')
@@ -919,11 +645,14 @@ export function HrEmployeeProfile({ employee }: HrEmployeeProfileProps) {
   const canManagePositions = canId('position.manage')
   const { data: positionCatalog } = useEmployeePositions()
   const { mutate: patchUser, isPending: patchPending } = useUpdateEmployeeById()
-  const { data: employeeSummary, isLoading: summaryLoading } = useEmployee(employee.id)
+  const { data: employeeSummary } = useEmployee(employee.id)
   const deactivate = useDeactivateEmployee()
   const updateEmployee = useUpdateEmployee()
   const [confirmPending, setConfirmPending] = useState<'deactivate' | 'reactivate' | null>(null)
+  const [tab, setTab] = useState<ProfileTabId>(initialTab)
+  const [editingSection, setEditingSection] = useState<ProfileSectionId | null>(null)
   const { mutate: uploadPortrait, isPending: portraitUploading } = useUploadMePortrait()
+  const [uploadedPortrait, setUploadedPortrait] = useState<string | null>(null)
   const { data: divisionsList = [] } = useQuery({
     queryKey: ['organization', 'divisions-list'],
     queryFn: () => organizationApi.getDivisionsList(),
@@ -934,6 +663,11 @@ export function HrEmployeeProfile({ employee }: HrEmployeeProfileProps) {
     queryFn: () => organizationApi.getTeamsList(),
     staleTime: 60_000,
   })
+  const { data: jobTitlesData } = useQuery({
+    queryKey: ['profile', 'job-titles'],
+    queryFn: () => profileApi.getJobTitles(),
+  })
+  const jobTitles = useMemo(() => jobTitlesData ?? [], [jobTitlesData])
   const { data: directManagersData } = useDirectManagerOptions()
   const managers = useMemo(() => directManagersData?.data ?? [], [directManagersData])
   const directManagerOptions = useMemo(
@@ -950,10 +684,28 @@ export function HrEmployeeProfile({ employee }: HrEmployeeProfileProps) {
       }),
     [teamLeadersData, employee.id, employee.teamGroup, employee.teamLeader]
   )
+
+  const savedValues = useCallback(
+    (): EditRecord => ({
+      ...userToEdit(employee, managers),
+      employmentStatusUi: resolveEmploymentStatusUi(employee, employeeSummary?.status),
+      role: toDisplayRole(employeeSummary?.role ?? employee.role),
+      positionId: employeeSummary?.positionId ?? employee.positionId ?? '',
+    }),
+    [
+      employee,
+      employeeSummary?.status,
+      employeeSummary?.role,
+      employeeSummary?.positionId,
+      managers,
+    ]
+  )
+
   const form = useForm<EditRecord>({
     defaultValues: userToEdit(employee, managers),
   })
   const { control, handleSubmit, reset, setValue } = form
+  const { isDirty } = form.formState
   const selectedTeamId = useWatch({ control, name: 'teamId' }) ?? ''
   const selectedDivisionId = useWatch({ control, name: 'divisionId' }) ?? ''
   const selectedPositionId = useWatch({ control, name: 'positionId' })
@@ -971,22 +723,16 @@ export function HrEmployeeProfile({ employee }: HrEmployeeProfileProps) {
     }
   }, [selectedDivisionId, setValue])
 
+  const resetToSaved = useCallback(() => {
+    const values = savedValues()
+    prevDivisionIdRef.current = values.divisionId?.trim() ?? ''
+    reset(values)
+  }, [reset, savedValues])
+
   useEffect(() => {
-    reset({
-      ...userToEdit(employee, managers),
-      employmentStatusUi: resolveEmploymentStatusUi(employee, employeeSummary?.status),
-      role: toDisplayRole(employeeSummary?.role ?? employee.role),
-      positionId: employeeSummary?.positionId ?? employee.positionId ?? '',
-    })
-    prevDivisionIdRef.current = employee.divisionId?.trim() ?? ''
-  }, [
-    employee,
-    employeeSummary?.status,
-    employeeSummary?.role,
-    employeeSummary?.positionId,
-    managers,
-    reset,
-  ])
+    if (editingSection) return
+    resetToSaved()
+  }, [editingSection, resetToSaved])
 
   const divisions = useMemo(
     () => divisionsList.map((d) => ({ id: d.id, name: d.name })),
@@ -1006,23 +752,7 @@ export function HrEmployeeProfile({ employee }: HrEmployeeProfileProps) {
     () => teamsList.map((t) => ({ value: t.id, label: t.name })),
     [teamsList]
   )
-  const departmentDisplayName = useMemo(() => {
-    const divisionId = selectedDivisionId.trim()
-    if (divisionId) {
-      return divisions.find((d) => d.id === divisionId)?.name ?? '—'
-    }
-    return employee.departmentName?.trim() || '—'
-  }, [selectedDivisionId, divisions, employee.departmentName])
-  const { data: positionsData } = useQuery({
-    queryKey: ['profile', 'positions'],
-    queryFn: () => profileApi.getPositions(),
-  })
-  const positions = useMemo(() => positionsData ?? [], [positionsData])
-  const { data: jobTitlesData } = useQuery({
-    queryKey: ['profile', 'job-titles'],
-    queryFn: () => profileApi.getJobTitles(),
-  })
-  const jobTitles = useMemo(() => jobTitlesData ?? [], [jobTitlesData])
+  const teamNameById = useMemo(() => new Map(teamsList.map((t) => [t.id, t.name])), [teamsList])
 
   const canManageEmploymentStatus = canManageEmploymentStatusRole(viewer?.role)
   const employeeRole = toDisplayRole(employeeSummary?.role ?? employee.role)
@@ -1032,59 +762,58 @@ export function HrEmployeeProfile({ employee }: HrEmployeeProfileProps) {
   const selectedRole: Role =
     positionCatalog?.find((p) => p.id === selectedPositionId)?.linkedRole ?? employeeRole
   const currentLevelId = employeeSummary?.currentLevel ?? 'tap_su'
-  const currentLevelTitle = employeeSummary
-    ? levelPillText(employeeSummary.currentLevel)
-    : summaryLoading
-      ? '…'
-      : '—'
+
+  const isOwnProfile = viewer?.id === employee.id
   const onPortraitFile = (file: File) => {
     uploadPortrait(file, {
       onSuccess: (res) => {
         toast.success('Đã cập nhật ảnh đại diện')
-        setValue('portraitRef', res.portraitRef)
+        setUploadedPortrait(res.portraitRef)
         if (viewer) {
-          useAuthStore.getState().setUser({
-            ...viewer,
-            portraitRef: res.portraitRef,
-          })
+          useAuthStore.getState().setUser({ ...viewer, portraitRef: res.portraitRef })
         }
       },
       onError: (err) => toast.error(getApiErrorMessage(err)),
     })
   }
 
-  const workSection = HR_FORM_SECTIONS[0]!
-  const isSyncedWorkField = (key: MeUserDisplayKey) =>
-    isWorkOrgReadonlyField(key) || key === 'directManager' || key === 'teamLeaderUserId'
-  const workReadonlyFields = workSection.fields.filter((field) => isSyncedWorkField(field.key))
-  const workEditableFields = workSection.fields.filter((field) => !isSyncedWorkField(field.key))
-  const detailSections = HR_FORM_SECTIONS.slice(1)
   const initialEmploymentStatusUi = resolveEmploymentStatusUi(employee, employeeSummary?.status)
-  const onSaveProfile = handleSubmit((values) => {
-    const profilePatch = toPatch(values, employee, managers) as unknown as IHrEmployeeProfileState
-    const statusChanged =
-      canManageEmploymentStatus && values.employmentStatusUi !== initialEmploymentStatusUi
-    const positionChanged =
-      canEditPosition && !!values.positionId && values.positionId !== (savedPositionId ?? '')
+  const onSaveProfile = handleSubmit(
+    (values) => {
+      const profilePatch = toPatch(values, employee, managers) as unknown as IHrEmployeeProfileState
+      const statusChanged =
+        canManageEmploymentStatus && values.employmentStatusUi !== initialEmploymentStatusUi
+      const positionChanged =
+        canEditPosition && !!values.positionId && values.positionId !== (savedPositionId ?? '')
 
-    const applyOrgChanges = () => {
-      if (statusChanged && values.employmentStatusUi === 'resigned') {
-        deactivate.mutate(employee.id)
+      const applyOrgChanges = () => {
+        if (statusChanged && values.employmentStatusUi === 'resigned') {
+          deactivate.mutate(employee.id)
+        }
+        const orgPatch: PatchEmployeeInput = {}
+        if (statusChanged && values.employmentStatusUi !== 'resigned') {
+          orgPatch.status = values.employmentStatusUi === 'transferred' ? 'TRANSFERRED' : 'ACTIVE'
+        }
+        if (positionChanged) {
+          orgPatch.positionId = values.positionId
+        }
+        if (Object.keys(orgPatch).length > 0) {
+          updateEmployee.mutate({ id: employee.id, patch: orgPatch })
+        }
       }
-      const orgPatch: PatchEmployeeInput = {}
-      if (statusChanged && values.employmentStatusUi !== 'resigned') {
-        orgPatch.status = values.employmentStatusUi === 'transferred' ? 'TRANSFERRED' : 'ACTIVE'
-      }
-      if (positionChanged) {
-        orgPatch.positionId = values.positionId
-      }
-      if (Object.keys(orgPatch).length > 0) {
-        updateEmployee.mutate({ id: employee.id, patch: orgPatch })
-      }
-    }
 
-    patchUser({ id: employee.id, patch: profilePatch }, { onSuccess: applyOrgChanges })
-  })
+      patchUser(
+        { id: employee.id, patch: profilePatch },
+        {
+          onSuccess: () => {
+            applyOrgChanges()
+            setEditingSection(null)
+          },
+        }
+      )
+    },
+    () => toast.error('Vui lòng kiểm tra lại các ô được đánh dấu')
+  )
 
   const isInactive = employeeSummary
     ? employeeSummary.status === 'INACTIVE'
@@ -1104,113 +833,400 @@ export function HrEmployeeProfile({ employee }: HrEmployeeProfileProps) {
     setConfirmPending(null)
   }
 
-  const accountActions = {
-    isInactive,
-    canDeactivate,
-    canReactivate,
-    showEmploymentStatusActions: canManageEmploymentStatus,
-    isSaving,
-    patchPending,
-    onDeactivate: () => setConfirmPending('deactivate'),
-    onReactivate: () => setConfirmPending('reactivate'),
-    onSave: onSaveProfile,
+  const startEdit = (id: ProfileSectionId) => {
+    if (editingSection === id) return
+    if (editingSection && isDirty) {
+      toast.info('Hãy lưu hoặc huỷ mục đang sửa trước khi sửa mục khác.')
+      return
+    }
+    resetToSaved()
+    setEditingSection(id)
+  }
+  const cancelEdit = () => {
+    resetToSaved()
+    setEditingSection(null)
   }
 
-  const fieldCtx = {
+  const displayText = (key: MeUserDisplayKey): string => {
+    switch (key) {
+      case 'divisionId':
+        return (
+          divisions.find((d) => d.id === employee.divisionId)?.name ??
+          employee.departmentName?.trim() ??
+          ''
+        )
+      case 'teamId':
+        return teamNameById.get(employee.teamId ?? '') ?? employee.teamGroup?.trim() ?? ''
+      case 'jobTitle':
+        return (
+          jobTitles.find((j) => j.value === employee.jobTitle)?.label ??
+          employee.jobTitle?.trim() ??
+          ''
+        )
+      case 'teamLeaderUserId':
+        return (
+          employee.teamLeader?.fullNameLegal?.trim() || employee.teamLeader?.email?.trim() || ''
+        )
+      case 'employeeCardStatus':
+        return employeeCardStatusLabel(employee.employeeCardStatus)
+      case 'employeeCardColorId': {
+        const c = employee.employeeCardColor
+        return c ? `${c.name}${c.isActive ? '' : ' (đã ẩn)'}` : ''
+      }
+      default: {
+        if (DATE_DISPLAY_KEYS.has(key)) {
+          return formatUserDateForReadonlyDisplay(employee[key] as string | null)
+        }
+        const v = employee[key]
+        return v == null ? '' : String(v).trim()
+      }
+    }
+  }
+
+  const requiredKeys = new Set<string>(requiredProfileFields(employeeRole).map((f) => f.key))
+  const missing = requiredProfileFields(employeeRole).filter((f) => isBlankValue(employee[f.key]))
+  const tabMissing = missing.reduce<Partial<Record<ProfileTabId, number>>>((acc, f) => {
+    const t = tabOfSlot(f.key)
+    acc[t] = (acc[t] ?? 0) + 1
+    return acc
+  }, {})
+
+  const editorCtx: EditorCtx = {
     employee,
     control,
     divisions,
     teams,
-    positions,
     jobTitles,
     directManagerOptions,
     teamLeaderGroups,
-    canEdit: canEditEmployee,
+    canManageCardColors: canEditEmployee,
     teamOptional: roleMayHaveNoTeam(selectedRole),
   }
-  const avatarUploadInputId = useId()
+
+  const extraTeamIds = employee.extraTeamIds ?? employee.teamIds?.slice(1) ?? []
+  const statusUi = initialEmploymentStatusUi
+  const statusText = employeeSummary
+    ? statusLabelVi(employeeSummary.status)
+    : (EMPLOYMENT_STATUS_OPTIONS.find((o) => o.value === statusUi)?.label ?? '')
+
+  const buildItem = (slot: ProfileSlot): ProfileFieldItem | null => {
+    const label = profileSlotLabel(slot)
+    const wide = WIDE_SLOTS.has(slot)
+    switch (slot) {
+      case 'extraTeams': {
+        const names = extraTeamIds.map((id) => teamNameById.get(id) ?? id)
+        return {
+          key: slot,
+          label,
+          wide,
+          value: names.join(', '),
+          empty: names.length === 0,
+          editor: canEditEmployee ? (
+            <EmployeeExtraTeamsField
+              control={control}
+              name="extraTeamIds"
+              primaryTeamId={selectedTeamId}
+              allTeams={allTeamOptions}
+            />
+          ) : undefined,
+        }
+      }
+      case 'position':
+        return {
+          key: slot,
+          label,
+          value: positionLabel,
+          empty: !positionLabel,
+          editor: canEditPosition ? (
+            <EmployeePositionField
+              control={control}
+              name="positionId"
+              savedPositionId={savedPositionId}
+              canManage={canManagePositions}
+            />
+          ) : undefined,
+        }
+      case 'orderNumber':
+        return {
+          key: slot,
+          label,
+          empty: false,
+          lock: 'auto',
+          display: <EmployeeOrderNumberField employeeId={employee.id} />,
+        }
+      case 'employmentStatus':
+        return {
+          key: slot,
+          label,
+          value: statusText,
+          empty: !statusText,
+          editor:
+            canEditEmployee && canManageEmploymentStatus ? (
+              <EmploymentStatusField control={control} />
+            ) : undefined,
+        }
+      case 'attachmentIdFront':
+      case 'attachmentIdBack':
+        return {
+          key: slot,
+          label,
+          empty: isBlankValue(employee[slot]),
+          required: requiredKeys.has(slot),
+          display: (
+            <IdCardPhotoUploadField
+              employeeId={employee.id}
+              field={slot}
+              label={<ProfileItemLabel>{label}</ProfileItemLabel>}
+              objectPath={employee[slot]}
+              canEdit={canEditEmployee}
+            />
+          ),
+        }
+      case 'cvAttachmentRef':
+        return {
+          key: slot,
+          label,
+          empty: isBlankValue(employee.cvAttachmentRef),
+          display: (
+            <CvUploadField
+              employeeId={employee.id}
+              label={<ProfileItemLabel>{label}</ProfileItemLabel>}
+              objectPath={employee.cvAttachmentRef}
+              canEdit={canEditEmployee}
+            />
+          ),
+        }
+      default: {
+        const spec = HR_FIELD_SPEC.get(slot)
+        if (!spec || spec.kind === 'portrait') return null
+        const text = displayText(slot)
+        return {
+          key: slot,
+          label: spec.label,
+          wide,
+          multiline: isMultilineSlot(slot),
+          value: text,
+          empty: text === '',
+          required: requiredKeys.has(slot),
+          editor: canEditEmployee ? renderEditor(spec, editorCtx) : undefined,
+        }
+      }
+    }
+  }
+
+  const renderSection = (def: ProfileSectionDef) => {
+    const items = def.slots.map(buildItem).filter((item): item is ProfileFieldItem => item !== null)
+    return (
+      <ProfileSectionCard
+        key={def.id}
+        title={def.title}
+        items={items}
+        editing={editingSection === def.id}
+        saving={isSaving}
+        editDisabled={isSaving}
+        onEdit={() => startEdit(def.id)}
+        onCancel={cancelEdit}
+        onSave={onSaveProfile}
+        note={SECTION_NOTE[def.id]}
+      />
+    )
+  }
+
+  const name = employee.fullNameLegal?.trim() || employee.displayName?.trim() || 'Nhân viên'
+  const teamText = displayText('teamId')
+  const contractText = displayText('teamPosition')
+  const showAccountAction =
+    !canManageEmploymentStatus && (isInactive ? canReactivate : canDeactivate)
+
+  const tabs = PROFILE_TAB_ORDER.map((id) => ({
+    id,
+    label: id === 'other' ? 'Tài khoản & khác' : PROFILE_TAB_LABEL[id],
+    missing: tabMissing[id],
+  }))
+
+  const birthAge = ageFromBirthDate(employee.birthDate)
+
+  const rail = (
+    <ProfileSummaryRail
+      name={name}
+      subtitle={[displayText('jobTitle'), positionLabel].filter(Boolean).join(' · ')}
+      photoUrl={resolvePublicAssetUrl(uploadedPortrait ?? employee.portraitRef)}
+      onUploadPhoto={isOwnProfile ? onPortraitFile : undefined}
+      photoUploading={portraitUploading}
+      photoUploadDisabled={anyActionPending}
+      badges={[
+        ...(statusText
+          ? [
+              {
+                label: statusText,
+                tone: employeeSummary
+                  ? STATUS_TONE[employeeSummary.status]
+                  : statusUi === 'working'
+                    ? ('success' as const)
+                    : statusUi === 'transferred'
+                      ? ('info' as const)
+                      : ('neutral' as const),
+                dot: true,
+              },
+            ]
+          : []),
+        ...(contractText ? [{ label: contractText, tone: 'neutral' as const }] : []),
+      ]}
+      facts={[
+        { icon: Hash, label: 'Mã nhân viên', value: displayText('employeeCodePrimary') },
+        { icon: IdCard, label: 'Mã định danh', value: displayText('employeeIdentifier') },
+        { icon: Building2, label: 'Phòng ban', value: displayText('divisionId') },
+        {
+          icon: Users,
+          label: 'Nhóm',
+          value: teamText,
+          sub: extraTeamIds.length > 0 ? `+${extraTeamIds.length} nhóm bổ sung` : undefined,
+        },
+        { icon: UserCheck, label: 'Trưởng nhóm', value: displayText('teamLeaderUserId') },
+        {
+          icon: BriefcaseBusiness,
+          label: 'Quản lý trực tiếp',
+          value: displayText('directManager'),
+          tallOnly: true,
+        },
+        {
+          icon: CalendarDays,
+          label: 'Vào làm',
+          value: displayText('startDateWork'),
+          sub: formatTenure(employee.startDateWork) || undefined,
+        },
+        {
+          icon: Cake,
+          label: 'Ngày sinh',
+          value: displayText('birthDate'),
+          sub: birthAge != null ? `${birthAge} tuổi` : undefined,
+          tallOnly: true,
+        },
+        { icon: Phone, label: 'Điện thoại', value: displayText('phonePrimary') },
+        { icon: Mail, label: 'Email', value: displayText('email'), truncate: true },
+      ]}
+      level={
+        employeeSummary
+          ? {
+              title: levelPillText(employeeSummary.currentLevel),
+              stars: employeeSummary.currentStar,
+              maxStars: 6,
+            }
+          : null
+      }
+      completeness={{ done: requiredKeys.size - missing.length, total: requiredKeys.size }}
+    />
+  )
+
+  const missingItems = missing.map((f) => ({
+    key: f.key,
+    label: f.label,
+    onClick: () => setTab(tabOfSlot(f.key)),
+  }))
+
+  const header = (
+    <ProfilePageHeader
+      breadcrumb={
+        <>
+          <Link
+            to="/hr-admin"
+            search={{ page: 1, pageSize: 15 }}
+            className="font-medium text-[#006C49] hover:underline dark:text-emerald-400"
+          >
+            Danh sách nhân sự
+          </Link>
+          <ChevronRight className="size-3.5" aria-hidden />
+          <span className="truncate">{name}</span>
+        </>
+      }
+      title="Hồ sơ nhân sự"
+    />
+  )
+
   return (
     <Form {...form}>
-      <ProfilePageShell current={employee.fullNameLegal} data-current-level-id={currentLevelId}>
-        <ProfileHeroCard>
-          <ProfileIdentityCard
-            control={control}
-            u={employee}
-            positionLabel={positionLabel}
-            currentLevelTitle={currentLevelTitle}
-            departmentDisplayName={departmentDisplayName}
-            portraitUploading={portraitUploading}
-            uploadDisabled={anyActionPending}
-            avatarUploadInputId={avatarUploadInputId}
-            onPortraitFile={onPortraitFile}
-            fallbackUserName={employee.displayName ?? employee.fullNameLegal ?? ''}
-            fallbackUserEmail={employee.email ?? ''}
-          />
-        </ProfileHeroCard>
+      <ProfilePageFrame
+        header={header}
+        rail={rail}
+        notice={missingItems.length > 0 ? <ProfileMissingBanner missing={missingItems} /> : null}
+        toolbar={<ProfileTabBar tabs={tabs} value={tab} onChange={setTab} />}
+        contentKey={tab}
+        data-current-level-id={currentLevelId}
+      >
+        {tab === 'overview' ? (
+          <>
+            <EmployeeProjectsCard
+              owner={{ kind: 'employee', employeeId: employee.id }}
+              canEdit={canEditEmployee}
+            />
+            <div className="grid gap-4 xl:grid-cols-2">
+              <ProfilePersonalSummaryCard u={employee} onViewAll={() => setTab('personal')} />
+              <OrgChangeHistory
+                employeeId={employee.id}
+                limit={3}
+                onViewAll={() => setTab('work')}
+              />
+            </div>
+            <EmployeeChecklistsCard employeeId={employee.id} />
+          </>
+        ) : (
+          sectionsOfTab(tab).map(renderSection)
+        )}
 
-        <EmployeeProjectsCard
-          owner={{ kind: 'employee', employeeId: employee.id }}
-          canEdit={canEditEmployee}
-        />
+        {tab === 'work' ? (
+          <>
+            <EmployeeProjectsCard
+              owner={{ kind: 'employee', employeeId: employee.id }}
+              canEdit={canEditEmployee}
+            />
+            <OrgChangeHistory employeeId={employee.id} />
+          </>
+        ) : null}
 
-        <EmployeeLoginCredentialCard employeeId={employee.id} canEdit={canEditLoginCredential} />
-
-        <EmployeeChecklistsCard employeeId={employee.id} />
-
-        <ProfileDetailsCard>
-          <ProfileDetailSection title={workSection.title} index={0}>
-            {workReadonlyFields.length > 0 ? (
-              <ProfileFieldGroup caption="Thông tin đồng bộ" tone="primary">
-                {workReadonlyFields.flatMap((f) =>
-                  f.key === 'startDateWork'
-                    ? [
-                        renderField(f, fieldCtx),
-                        <EmployeeOrderNumberField key="orderNumber" employeeId={employee.id} />,
-                      ]
-                    : [renderField(f, fieldCtx)]
+        {tab === 'other' ? (
+          <>
+            <EmployeeLoginCredentialCard
+              employeeId={employee.id}
+              canEdit={canEditLoginCredential}
+            />
+            {showAccountAction ? (
+              <section
+                aria-label={isInactive ? 'Kích hoạt lại tài khoản' : 'Ngừng hoạt động tài khoản'}
+                className={cn(
+                  profileCardClass,
+                  'flex flex-wrap items-center justify-between gap-4 px-6 py-5',
+                  !isInactive && 'border-red-200 dark:border-red-900/60'
                 )}
-                {canManageEmploymentStatus ? <EmploymentStatusField control={control} /> : null}
-                {canEditPosition ? (
-                  <div className="flex flex-col rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/30">
-                    <EmployeePositionField
-                      control={control}
-                      name="positionId"
-                      savedPositionId={savedPositionId}
-                      canManage={canManagePositions}
-                    />
-                  </div>
-                ) : null}
-              </ProfileFieldGroup>
-            ) : null}
-            {workEditableFields.length > 0 ? (
-              <ProfileFieldGroup caption="Thông tin có thể cập nhật" divided>
-                {workEditableFields.map((f) => renderField(f, fieldCtx))}
-                <div className="sm:col-span-2">
-                  <EmployeeExtraTeamsField
-                    control={control}
-                    name="extraTeamIds"
-                    primaryTeamId={selectedTeamId}
-                    allTeams={allTeamOptions}
-                  />
-                  <OrgChangeHistory employeeId={employee.id} />
+              >
+                <div className="min-w-[240px] flex-1">
+                  <h3 className="text-[15px] font-semibold">
+                    {isInactive ? 'Kích hoạt lại tài khoản' : 'Ngừng hoạt động tài khoản'}
+                  </h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                    {isInactive
+                      ? 'Nhân sự sẽ được khôi phục quyền đăng nhập.'
+                      : 'Nhân sự sẽ không đăng nhập được nữa. Có thể kích hoạt lại sau.'}
+                  </p>
                 </div>
-              </ProfileFieldGroup>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isSaving}
+                  onClick={() => setConfirmPending(isInactive ? 'reactivate' : 'deactivate')}
+                  className={cn(
+                    'h-10 min-h-10 rounded-lg bg-white px-4 text-sm font-semibold shadow-none dark:bg-transparent',
+                    isInactive
+                      ? 'border-[#006C49]/40 text-[#006C49] hover:bg-[#006C49]/10'
+                      : 'border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40'
+                  )}
+                >
+                  {isInactive ? 'Kích hoạt lại' : 'Vô hiệu hoá tài khoản'}
+                </Button>
+              </section>
             ) : null}
-          </ProfileDetailSection>
-
-          {detailSections.map((section, idx) => (
-            <ProfileDetailSection key={section.title} title={section.title} index={idx + 1}>
-              <ProfileFieldGrid>
-                {section.fields.map((f) => renderField(f, fieldCtx))}
-              </ProfileFieldGrid>
-            </ProfileDetailSection>
-          ))}
-        </ProfileDetailsCard>
-      </ProfilePageShell>
-
-      <ProfileStickyActionBar ariaLabel="Thao tác hồ sơ">
-        <ProfileActionButtons {...accountActions} />
-      </ProfileStickyActionBar>
+          </>
+        ) : null}
+      </ProfilePageFrame>
 
       {!canManageEmploymentStatus ? (
         <ConfirmDialog

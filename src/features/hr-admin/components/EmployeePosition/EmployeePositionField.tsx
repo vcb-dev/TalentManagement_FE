@@ -10,6 +10,7 @@ import {
   FieldLabel,
   fieldControlClass,
   inputEditable,
+  profileLabelClass,
 } from '../HrEmployeeProfile/profileFormLayout'
 import { EmployeePositionsDialog } from './EmployeePositionsDialog'
 
@@ -48,7 +49,7 @@ export function EmployeePositionField<T extends FieldValues, N extends FieldPath
         placeholder="Chọn chức vụ"
         rules={required ? { required: 'Chọn chức vụ' } : undefined}
         className="space-y-1.5"
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
+        labelClassName={profileLabelClass}
         triggerClassName={cn(fieldControlClass, inputEditable)}
         customLabel={<FieldLabel required={required}>Chức vụ</FieldLabel>}
       >
@@ -65,7 +66,7 @@ export function EmployeePositionField<T extends FieldValues, N extends FieldPath
         <button
           type="button"
           onClick={() => setManageOpen(true)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#006C49] hover:underline dark:text-emerald-400"
         >
           <Settings2 className="h-3.5 w-3.5" aria-hidden />
           Quản lý danh sách chức vụ

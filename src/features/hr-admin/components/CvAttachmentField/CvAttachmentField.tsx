@@ -107,7 +107,7 @@ function CvBox({
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 gap-1.5"
+            className="h-9 min-h-9 gap-1.5 rounded-lg border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-none hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             disabled={busy || viewing}
             onClick={onView}
           >
@@ -123,7 +123,7 @@ function CvBox({
           type="button"
           variant="outline"
           size="sm"
-          className="h-9 gap-1.5"
+          className="h-9 min-h-9 gap-1.5 rounded-lg border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-none hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
           disabled={disabled || busy}
           onClick={() => inputRef.current?.click()}
         >
@@ -135,7 +135,7 @@ function CvBox({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-9 gap-1 text-muted-foreground"
+            className="h-9 min-h-9 gap-1 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800"
             disabled={disabled || busy}
             onClick={onClear}
           >

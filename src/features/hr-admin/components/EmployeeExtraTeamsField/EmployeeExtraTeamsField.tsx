@@ -80,9 +80,7 @@ export function EmployeeExtraTeamsField<T extends FieldValues>({
   return (
     <div className={cn('space-y-2', className)}>
       <div>
-        <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          {label}
-        </Label>
+        <Label className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</Label>
         {description ? <p className="mt-1 text-xs text-muted-foreground">{description}</p> : null}
       </div>
 
@@ -115,7 +113,7 @@ export function EmployeeExtraTeamsField<T extends FieldValues>({
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-[200px] flex-1">
             <Select value={pickId || undefined} onValueChange={setPickId}>
-              <SelectTrigger className="h-10 w-full">
+              <SelectTrigger className="h-10 w-full rounded-lg border border-slate-300 bg-white text-sm shadow-none focus:border-[#006C49] focus:ring-2 focus:ring-[#006C49]/15 dark:border-slate-700 dark:bg-slate-900">
                 <SelectValue placeholder={pickPlaceholder} />
               </SelectTrigger>
               <SelectContent>
@@ -131,7 +129,7 @@ export function EmployeeExtraTeamsField<T extends FieldValues>({
             type="button"
             variant="outline"
             size="sm"
-            className="gap-1"
+            className="h-10 min-h-10 gap-1 rounded-lg border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-none hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             disabled={!pickId}
             onClick={addTeam}
           >

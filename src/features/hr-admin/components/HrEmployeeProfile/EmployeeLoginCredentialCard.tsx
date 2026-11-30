@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { KeyRound, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -8,6 +8,9 @@ import {
   useUpsertEmployeeLoginCredential,
 } from '@/features/hr-admin/loginCredentialHooks'
 import { useAnyActionPending } from '@/features/hr-admin/hooks'
+import { ProfileCard, profileBrandButtonClass } from '@/features/profile/components/ProfileLayout'
+import { cn } from '@/lib/utils'
+import { profileInputClass, profileLabelClass } from './profileFormLayout'
 
 interface EmployeeLoginCredentialCardProps {
   employeeId: string
@@ -40,38 +43,37 @@ export function EmployeeLoginCredentialCard({
   }
 
   return (
-    <section className="rounded-3xl border border-slate-200/60 bg-white p-8 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/50">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <KeyRound className="h-5 w-5" aria-hidden />
-        </div>
-        <div>
-          <h2 className="text-lg font-bold text-foreground">Tài khoản đăng nhập</h2>
-          <p className="text-xs text-muted-foreground">
-            HR/Manager đặt username và mật khẩu — nhân viên đăng nhập thay cho Google.
-          </p>
-        </div>
-      </div>
-
+    <ProfileCard
+      title="Tài khoản đăng nhập"
+      description="HR/Manager đặt username và mật khẩu — nhân viên đăng nhập thay cho Google."
+    >
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
           Đang tải…
         </div>
       ) : (
-        <form className="max-w-md space-y-4" onSubmit={onSubmit}>
-          <div className="space-y-2">
-            <Label htmlFor="login-username">Username</Label>
+        <form
+          className="grid items-end gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto]"
+          onSubmit={onSubmit}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="login-username" className={profileLabelClass}>
+              Username
+            </Label>
             <Input
               id="login-username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Nhập username"
               autoComplete="off"
+              className={profileInputClass}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="login-password">Mật khẩu</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="login-password" className={profileLabelClass}>
+              Mật khẩu {hasCredential ? 'mới' : ''}
+            </Label>
             <Input
               id="login-password"
               type="password"
@@ -79,10 +81,12 @@ export function EmployeeLoginCredentialCard({
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Tối thiểu 8 ký tự"
               autoComplete="new-password"
+              className={profileInputClass}
             />
           </div>
           <Button
             type="submit"
+            className={cn(profileBrandButtonClass, 'h-10 min-h-10')}
             disabled={anyActionPending || !username.trim() || password.length < 8}
           >
             {upsert.isPending ? (
@@ -95,6 +99,6 @@ export function EmployeeLoginCredentialCard({
           </Button>
         </form>
       )}
-    </section>
+    </ProfileCard>
   )
 }

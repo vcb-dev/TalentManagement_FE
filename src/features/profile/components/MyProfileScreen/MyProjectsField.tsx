@@ -22,7 +22,7 @@ const LABEL = 'Dự án tham gia'
  * là một chip (bấm để sửa ngày tham gia / ngày rời, × để gỡ). Lưu ngay qua `/me/projects`,
  * không đi theo nút "Lưu thay đổi" của form hồ sơ.
  */
-export function MyProjectsField() {
+export function MyProjectsField({ hideLabel = false }: { hideLabel?: boolean } = {}) {
   const { data: memberships = [], isLoading, isError } = useProjectMemberships(SELF)
   const remove = useRemoveProjectMembership(SELF)
   const busy = useAnyActionPending()
@@ -35,11 +35,11 @@ export function MyProjectsField() {
 
   return (
     <div className="space-y-1.5">
-      <FieldLabel>{LABEL}</FieldLabel>
+      {hideLabel ? null : <FieldLabel>{LABEL}</FieldLabel>}
       <div
         role="group"
         aria-label={LABEL}
-        className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900"
+        className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
       >
         {isLoading ? (
           <span className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
@@ -87,7 +87,7 @@ export function MyProjectsField() {
               type="button"
               disabled={busy}
               className={cn(
-                'inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10 disabled:opacity-60',
+                'inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-[#006C49] hover:bg-[#006C49]/10 disabled:opacity-60 dark:text-emerald-400',
                 active.length > 0 ? '' : 'ml-auto'
               )}
               onClick={() => setDialog({ membership: null })}

@@ -152,7 +152,7 @@ export function ExamTeamPicker({
             const state = onCount === 0 ? 'off' : onCount === g.teams.length ? 'on' : 'partial'
             return (
               <div key={g.id} className="space-y-1">
-                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-card has-focus-visible:ring-2 has-focus-visible:ring-button/35">
+                <label className="relative flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-card has-focus-visible:ring-2 has-focus-visible:ring-button/35">
                   <input
                     type="checkbox"
                     checked={state === 'on'}
@@ -175,7 +175,7 @@ export function ExamTeamPicker({
                       <label
                         key={t.id}
                         className={cn(
-                          'flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-button/35',
+                          'relative flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-button/35',
                           checked
                             ? 'border-button/40 bg-card shadow-sm'
                             : 'border-transparent hover:bg-card'

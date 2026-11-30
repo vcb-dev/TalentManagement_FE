@@ -12,18 +12,18 @@ import type { HTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Control, FieldPath, FieldValues, RegisterOptions } from 'react-hook-form'
 
-export const profileLabelClass = 'text-xs font-bold uppercase tracking-wider text-slate-500'
+export const profileLabelClass = 'text-xs font-medium text-slate-600 dark:text-slate-400'
 
 export const inputEditable =
-  'border-slate-200 bg-white text-sm text-slate-700 shadow-sm transition-all focus:border-primary focus:ring-4 focus:ring-primary/10'
+  'border-slate-300 bg-white text-sm text-slate-900 shadow-none transition-colors focus:border-[#006C49] focus:ring-2 focus:ring-[#006C49]/15 focus-visible:border-[#006C49] focus-visible:ring-2 focus-visible:ring-[#006C49]/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
 
 export const fieldControlClass =
-  'h-10 w-full rounded-xl border px-3 py-2 leading-snug outline-none transition-all'
+  'h-10 w-full rounded-lg border px-3 py-2 leading-snug outline-none transition-all'
 
 export const profileInputClass = cn(fieldControlClass, inputEditable)
 export const profileDateClass = cn(fieldControlClass, '[color-scheme:light]', inputEditable)
 export const profileTextareaClass = cn(
-  'min-h-[80px] w-full resize-y rounded-lg border px-3 py-2 text-sm leading-relaxed outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/10',
+  'min-h-[80px] w-full resize-y rounded-lg border px-3 py-2 text-sm leading-relaxed outline-none transition-all',
   inputEditable
 )
 export const profileFieldBoxClass =
@@ -32,8 +32,7 @@ export const profileFullRowClass = 'sm:col-span-2 lg:col-span-2'
 
 export function FieldLabel({ children, required }: { children: string; required?: boolean }) {
   return (
-    <span className="mb-1.5 flex items-center gap-1.5">
-      <span className="h-3 w-0.5 rounded-full bg-slate-300" aria-hidden />
+    <span className="mb-1.5 flex items-center">
       <span className={profileLabelClass}>
         {children}
         {required ? <span className="ml-0.5 text-destructive">*</span> : null}

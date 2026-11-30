@@ -23,16 +23,19 @@ export function roleNeedsTeamLeader(role: string | null | undefined): boolean {
   return role === 'MEMBER' || role === 'TEACHER'
 }
 
+export function requiredProfileFields(role: string | null | undefined): ProfileMissingField[] {
+  return REQUIRED_PROFILE_FIELDS.filter(
+    ({ key }) => key !== 'teamLeaderUserId' || roleNeedsTeamLeader(role)
+  )
+}
+
 /** Các mục bắt buộc còn trống, theo thứ tự hiển thị. `role` = vai trò app (auth store). */
 export function missingProfileFields(
   u: MeUserSelf | null | undefined,
   role: string | null | undefined
 ): ProfileMissingField[] {
   if (!u) return []
-  return REQUIRED_PROFILE_FIELDS.filter(({ key }) => {
-    if (key === 'teamLeaderUserId' && !roleNeedsTeamLeader(role)) return false
-    return String(u[key] ?? '').trim() === ''
-  })
+  return requiredProfileFields(role).filter(({ key }) => String(u[key] ?? '').trim() === '')
 }
 
 /** "A, B, C +2" — gọn trong một dòng. */
