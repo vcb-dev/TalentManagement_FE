@@ -27,6 +27,8 @@ export const examPaperListItemApiSchema = z.object({
   description: z.string().nullable(),
   isActive: z.boolean(),
   passScore: z.number().int(),
+  /** true = chấm tự luận theo thang 3 tiêu chí (%); false = đề thông thường chấm theo điểm (/10). */
+  useCriteriaScale: z.boolean().default(true),
   createdByName: z.string().nullable(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -42,6 +44,7 @@ export const examPaperDetailApiSchema = z.object({
   description: z.string().nullable(),
   isActive: z.boolean(),
   passScore: z.number().int(),
+  useCriteriaScale: z.boolean().default(true),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   questions: z.array(examPaperQuestionApiSchema),

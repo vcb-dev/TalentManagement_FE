@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Lightbulb } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { splitQuestionHint } from '../questionHint'
+import { formatPoints } from '../scoring'
 
 /**
  * Hiển thị nội dung câu hỏi, tách phần "Gợi ý:" (nếu có) ra một khối riêng.
@@ -10,11 +11,14 @@ import { splitQuestionHint } from '../questionHint'
 export function QuestionStem({
   stem,
   index,
+  points,
   className,
 }: {
   stem: string
   /** Số thứ tự 0-based; truyền vào để hiện tiền tố "Câu N:". */
   index?: number
+  /** Điểm tối đa của câu (đề chấm theo điểm) — hiện "(N điểm)" sau số câu. */
+  points?: number
   className?: string
 }) {
   const { question, hint } = useMemo(() => splitQuestionHint(stem), [stem])
@@ -22,7 +26,18 @@ export function QuestionStem({
   return (
     <div className={cn('space-y-3', className)}>
       <p className="whitespace-pre-line text-sm font-semibold leading-relaxed text-foreground">
-        {index != null && <span className="text-primary">Câu {index + 1}: </span>}
+        {index != null && (
+          <span className="text-primary">
+            Câu {index + 1}
+            {points != null && (
+              <span className="font-medium text-muted-foreground">
+                {' '}
+                ({formatPoints(points)} điểm)
+              </span>
+            )}
+            :{' '}
+          </span>
+        )}
         {question}
       </p>
       {hint && (

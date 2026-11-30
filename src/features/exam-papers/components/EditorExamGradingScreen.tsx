@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -21,6 +22,14 @@ import {
   ESSAY_CRITERIA,
   type EssayCriteriaWeights,
 } from '@/features/exam-papers/criteria'
+import {
+  averagePoints,
+  formatPoints,
+  formatTotalScore,
+  MAX_QUESTION_POINTS,
+  parseQuestionScore,
+  pointsToStoredScore,
+} from '@/features/exam-papers/scoring'
 import type { z } from 'zod'
 import type { examSubmissionApiSchema } from '@/features/exam/schemas'
 
@@ -297,6 +306,241 @@ function SubmissionGradingCard({ submission }: { submission: Submission }) {
   )
 }
 
+type PaperOf<S> = S extends { examPaper?: infer P } ? NonNullable<P> : never
+type PointsGrade = { score?: number; auto?: boolean; note?: string }
+
+/**
+ * Chấm đề thông thường (đề tắt thang tiêu chí): mỗi câu tối đa 10 điểm + nhận xét riêng
+ * (lưu grades[qId] = { score, note }). Trắc nghiệm tự chấm: đúng được `points` của câu.
+ * Điểm bài = trung bình cộng điểm các câu, lưu total_score ×10 (0–100).
+ */
+function PointsGradingCard({
+  submission,
+  paper,
+}: {
+  submission: Submission
+  paper: PaperOf<Submission>
+}) {
+  const existingGrades = (submission.grades as Record<string, PointsGrade> | null) ?? {}
+  const questions = paper.questions
+  const [scores, setScores] = useState<Record<string, string>>(() => {
+    const init: Record<string, string> = {}
+    for (const q of questions) {
+      const g = existingGrades[q.id]
+      if (q.type === 'essay' && typeof g?.score === 'number') init[q.id] = formatPoints(g.score)
+    }
+    return init
+  })
+  const [notes, setNotes] = useState<Record<string, string>>(() =>
+    Object.fromEntries(questions.map((q) => [q.id, existingGrades[q.id]?.note ?? '']))
+  )
+  const [graderNote, setGraderNote] = useState(submission.graderNote ?? '')
+  const gradeSubmission = useGradeSubmission()
+
+  // Trắc nghiệm: chấm lại theo điểm hiện tại của câu (bài nộp lúc đề còn chấm theo % lưu score = 1)
+  const mcqScore = (q: (typeof questions)[number]) =>
+    (existingGrades[q.id]?.score ?? 0) > 0 ? q.points : 0
+  const essayScore = (q: (typeof questions)[number]) =>
+    parseQuestionScore(scores[q.id] ?? '', MAX_QUESTION_POINTS)
+
+  const average = averagePoints(
+    questions.map((q) => (q.type === 'mcq' ? mcqScore(q) : (essayScore(q) ?? 0)))
+  )
+  const ungradedEssays = questions.filter((q) => q.type === 'essay' && essayScore(q) == null)
+
+  const save = (status: 'grading' | 'done') => {
+    if (status === 'done' && ungradedEssays.length > 0) {
+      toast.error(`Còn ${ungradedEssays.length} câu tự luận chưa nhập điểm`)
+      return
+    }
+    const grades: Record<string, PointsGrade> = { ...existingGrades }
+    for (const q of questions) {
+      const note = notes[q.id]?.trim()
+      const score = q.type === 'mcq' ? mcqScore(q) : essayScore(q)
+      const next: PointsGrade = q.type === 'mcq' ? { ...existingGrades[q.id], auto: true } : {}
+      delete next.note
+      if (score != null) next.score = score
+      if (note) next.note = note
+      if (Object.keys(next).length === 0) delete grades[q.id]
+      else grades[q.id] = next
+    }
+    gradeSubmission.mutate(
+      {
+        submissionId: submission.id,
+        graderNote,
+        status,
+        grades,
+        totalScore: pointsToStoredScore(average),
+      },
+      {
+        onSuccess: () => toast.success(status === 'done' ? 'Đã lưu điểm' : 'Đã lưu nháp'),
+        onError: () => toast.error('Có lỗi xảy ra, vui lòng thử lại'),
+      }
+    )
+  }
+
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-bold text-foreground">{submission.fullName}</p>
+          <p className="text-xs text-muted-foreground">
+            {submission.teamGroup ?? '—'} · Đề {paper.code} · Chấm điểm /{MAX_QUESTION_POINTS}
+          </p>
+        </div>
+        {submission.status === 'done' ? (
+          <Badge variant="success" className="gap-1">
+            <CheckCircle2 className="h-3 w-3" />
+            Đã chấm · {formatTotalScore(submission.totalScore, false)}
+          </Badge>
+        ) : submission.status === 'grading' ? (
+          <Badge variant="warning">Đang chấm</Badge>
+        ) : (
+          <Badge variant="warning">Chờ chấm</Badge>
+        )}
+      </div>
+
+      <div className="mt-3 space-y-2">
+        {questions.map((q, idx) => {
+          const answer = questionAnswerText(submission.answers, q.id)
+          const noteId = `${submission.id}-${q.id}-note`
+          if (q.type === 'mcq') {
+            const score = mcqScore(q)
+            const answered = existingGrades[q.id] != null
+            return (
+              <div key={q.id} className="rounded-lg border border-border bg-muted/20 p-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-medium text-foreground">
+                    Câu {idx + 1}. {q.stem}
+                  </p>
+                  <span
+                    className={cn(
+                      'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-bold tabular-nums',
+                      score > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
+                    )}
+                  >
+                    {score > 0 ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <XCircle className="h-3.5 w-3.5" />
+                    )}
+                    {formatPoints(score)}/{formatPoints(q.points)}
+                  </span>
+                </div>
+                <p className="mt-1 text-muted-foreground">
+                  Đáp án chọn: <span className="font-medium text-foreground">{answer || '—'}</span>
+                  {' · '}Tự động chấm ({answered && score > 0 ? 'đúng' : 'sai'})
+                </p>
+                <Input
+                  id={noteId}
+                  value={notes[q.id] ?? ''}
+                  onChange={(e) => setNotes((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                  placeholder="Nhận xét cho câu này (không bắt buộc)"
+                  aria-label={`Nhận xét câu ${idx + 1}`}
+                  className="mt-2 h-8 bg-card text-xs"
+                />
+              </div>
+            )
+          }
+          const score = essayScore(q)
+          const scoreId = `${submission.id}-${q.id}-score`
+          return (
+            <div key={q.id} className="rounded-lg border border-border bg-muted/20 p-2.5 text-xs">
+              <p className="font-medium text-foreground">
+                Câu {idx + 1}. {q.stem}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-muted-foreground">
+                {answer || '(chưa trả lời)'}
+              </p>
+              <div
+                className={cn(
+                  'mt-2 space-y-2 rounded-lg border p-2.5 transition-colors',
+                  score != null ? 'border-primary/10 bg-primary/5' : 'border-red-200 bg-red-50/30'
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor={scoreId}
+                    className="font-bold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Điểm
+                  </label>
+                  <div className="relative w-24">
+                    <Input
+                      id={scoreId}
+                      inputMode="decimal"
+                      value={scores[q.id] ?? ''}
+                      onChange={(e) => setScores((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                      onBlur={() => {
+                        const v = essayScore(q)
+                        setScores((prev) => ({ ...prev, [q.id]: v == null ? '' : formatPoints(v) }))
+                      }}
+                      placeholder={`0–${MAX_QUESTION_POINTS}`}
+                      className="h-8 bg-card pr-9 text-sm font-semibold tabular-nums"
+                    />
+                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 font-semibold text-muted-foreground">
+                      /{MAX_QUESTION_POINTS}
+                    </span>
+                  </div>
+                  {score == null && <span className="font-semibold text-red-600">Chưa chấm</span>}
+                </div>
+                <Textarea
+                  id={noteId}
+                  value={notes[q.id] ?? ''}
+                  onChange={(e) => setNotes((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                  placeholder="Nhận xét cho câu này..."
+                  aria-label={`Nhận xét câu ${idx + 1}`}
+                  className="min-h-[56px] bg-card text-xs"
+                />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="mt-3">
+        <Textarea
+          value={graderNote}
+          onChange={(e) => setGraderNote(e.target.value)}
+          placeholder="Nhận xét chung cho học viên..."
+          className="min-h-[60px] text-sm"
+        />
+      </div>
+
+      <FeedbackPanel submissionId={submission.id} />
+
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          Điểm dự kiến:{' '}
+          <span className="font-semibold text-foreground">
+            {formatPoints(average)}/{MAX_QUESTION_POINTS}
+          </span>{' '}
+          (trung bình cộng {questions.length} câu)
+        </p>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => save('grading')}
+            disabled={gradeSubmission.isPending}
+          >
+            Lưu nháp
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => save('done')}
+            disabled={gradeSubmission.isPending}
+          >
+            {gradeSubmission.isPending ? 'Đang lưu...' : 'Lưu điểm'}
+          </Button>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
 export function EditorExamGradingScreen({ scheduleId }: { scheduleId: string }) {
   const { data: submissions = [], isLoading } = useManagerSubmissions({ scheduleId })
 
@@ -310,7 +554,7 @@ export function EditorExamGradingScreen({ scheduleId }: { scheduleId: string }) 
       />
       <PageHeader
         title="Chấm chéo bài thi"
-        description="Câu trắc nghiệm đã được hệ thống tự chấm — bạn chỉ cần chấm điểm 3 câu tự luận và nhận xét chung cho từng học viên."
+        description="Câu trắc nghiệm đã được hệ thống tự chấm — bạn chỉ cần chấm các câu tự luận và nhận xét cho từng học viên."
       />
       {isLoading ? (
         <SkeletonSubmissionCardList count={3} />
@@ -318,9 +562,13 @@ export function EditorExamGradingScreen({ scheduleId }: { scheduleId: string }) 
         <EmptyState title="Chưa có bài nộp" description="Học viên chưa nộp bài cho lịch thi này." />
       ) : (
         <div className="space-y-3">
-          {submissions.map((s) => (
-            <SubmissionGradingCard key={s.id} submission={s} />
-          ))}
+          {submissions.map((s) =>
+            s.examPaper?.useCriteriaScale === false ? (
+              <PointsGradingCard key={s.id} submission={s} paper={s.examPaper} />
+            ) : (
+              <SubmissionGradingCard key={s.id} submission={s} />
+            )
+          )}
         </div>
       )}
     </>

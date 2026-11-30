@@ -6,6 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { cn, getFileViewerUrl } from '@/lib/utils'
 import { useSubmission } from '@/features/exam/hooks'
 import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
+import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
+import { formatPoints, formatTotalScore, MAX_QUESTION_POINTS } from '@/features/exam-papers/scoring'
 import { extractCriteriaWeights } from '@/lib/examScheduleTime'
 
 const RUBRIC_CRITERIA = [
@@ -47,8 +49,18 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
   const { data: submission, isLoading } = useSubmission(submissionId)
 
   // Map question IDs to text from bank
-  const questionMap = useMemo<Record<string, { stem: string; options: string[] }>>(() => {
-    const map: Record<string, { stem: string; options: string[] }> = {}
+  type QuestionInfo = { stem: string; options: string[]; type?: 'mcq' | 'essay'; points?: number }
+  const questionMap = useMemo<Record<string, QuestionInfo>>(() => {
+    const map: Record<string, QuestionInfo> = {}
+
+    // 0. Đề gán ngẫu nhiên (ExamPaper) — BE trả kèm câu hỏi của đề
+    const paperQuestions = submission?.examPaper?.questions
+    if (paperQuestions?.length) {
+      paperQuestions.forEach((q) => {
+        map[q.id] = { stem: q.stem, options: q.options ?? [], type: q.type, points: q.points }
+      })
+      return map
+    }
 
     // 1. Try from submission's learningClass
     const bank = submission?.learningClass?.examQuestions || submission?.schedule?.examQuestions
@@ -109,6 +121,14 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
   })()
 
   const answeredEntries = Object.entries(answersObj)
+  // Đề ExamPaper: hiện đủ các câu theo thứ tự đề (cả câu bỏ trống); bank cũ: chỉ câu đã trả lời
+  const paperQuestionList = submission.examPaper?.questions ?? []
+  const displayEntries: Array<[string, string]> =
+    paperQuestionList.length > 0
+      ? paperQuestionList.map((q) => [q.id, answersObj[q.id] ?? ''])
+      : answeredEntries
+  // Đề tắt thang tiêu chí: mỗi câu chấm điểm /10 + nhận xét, điểm tổng thang 10
+  const pointsMode = submission.examPaper?.useCriteriaScale === false
   const grades =
     (submission.grades as Record<string, { criteria: string[]; score: number; note?: string }>) ||
     {}
@@ -208,14 +228,18 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                     </a>
                   )}
                 </div>
-              ) : answeredEntries.length === 0 ? (
+              ) : displayEntries.length === 0 ? (
                 <p className="italic text-muted-foreground">
                   Không có câu trả lời nào được ghi nhận.
                 </p>
               ) : (
                 <div className="space-y-5">
-                  {answeredEntries.map(([qId, answer], idx) => {
+                  {displayEntries.map(([qId, answer], idx) => {
                     const questionData = questionMap[qId]
+                    const maxPoints =
+                      questionData?.type === 'mcq'
+                        ? (questionData.points ?? MAX_QUESTION_POINTS)
+                        : MAX_QUESTION_POINTS
                     const questionText = questionData?.stem || `Câu hỏi ${idx + 1}`
                     const rawGrade = grades[qId] as
                       | { criteria?: string[]; score?: number; note?: string; auto?: boolean }
@@ -232,10 +256,12 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                         key={qId}
                         className="border-b border-border/50 pb-6 last:border-0 last:pb-0"
                       >
-                        <p className="mb-2 text-sm font-semibold text-foreground">
-                          <span className="mr-1 font-bold text-primary">Câu {idx + 1}:</span>
-                          {questionText}
-                        </p>
+                        <QuestionStem
+                          stem={questionText}
+                          index={idx}
+                          points={pointsMode ? maxPoints : undefined}
+                          className="mb-2"
+                        />
                         <div
                           className={cn(
                             'mb-4 min-h-[44px] whitespace-pre-wrap rounded-lg border border-border p-3 text-sm',
@@ -256,10 +282,12 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                                 Đánh giá
                               </span>
                               <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-sm font-bold text-primary">
-                                {questionGrade.score}%
+                                {pointsMode
+                                  ? `${formatPoints(questionGrade.score)}/${formatPoints(maxPoints)} điểm`
+                                  : `${questionGrade.score}%`}
                               </span>
                             </div>
-                            {!isAutoGraded && (
+                            {!isAutoGraded && !pointsMode && (
                               <div className="flex flex-wrap gap-4">
                                 {ESSAY_CRITERIA.map((c) => (
                                   <label
@@ -438,7 +466,10 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                     {submission.totalScore != null
                       ? gradingType === 'rubric_reading'
                         ? `${submission.totalScore}đ`
-                        : `${submission.totalScore}%`
+                        : formatTotalScore(
+                            submission.totalScore,
+                            submission.examPaper?.useCriteriaScale
+                          )
                       : '—'}
                   </span>
                 </div>
