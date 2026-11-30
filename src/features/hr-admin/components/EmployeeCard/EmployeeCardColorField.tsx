@@ -10,6 +10,7 @@ import {
   FieldLabel,
   fieldControlClass,
   inputEditable,
+  profileLabelClass,
 } from '../HrEmployeeProfile/profileFormLayout'
 import { EmployeeCardColorLabel } from './EmployeeCardColorLabel'
 import { EmployeeCardColorsDialog } from './EmployeeCardColorsDialog'
@@ -44,7 +45,7 @@ export function EmployeeCardColorField<T extends FieldValues, N extends FieldPat
         label={label}
         placeholder="Chọn màu thẻ"
         className="space-y-1.5"
-        labelClassName="text-xs font-bold uppercase tracking-wider text-slate-500"
+        labelClassName={profileLabelClass}
         triggerClassName={cn(fieldControlClass, inputEditable)}
         customLabel={<FieldLabel>{label}</FieldLabel>}
       >
@@ -59,7 +60,7 @@ export function EmployeeCardColorField<T extends FieldValues, N extends FieldPat
         <button
           type="button"
           onClick={() => setManageOpen(true)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#006C49] hover:underline dark:text-emerald-400"
         >
           <Settings2 className="h-3.5 w-3.5" aria-hidden />
           Quản lý danh sách màu

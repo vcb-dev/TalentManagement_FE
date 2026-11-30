@@ -12,9 +12,10 @@ import {
   useRemoveProjectMembership,
   type ProjectMembershipOwner,
 } from '@/features/hr-admin/projectHooks'
+import { ProfileCard, profileLinkButtonClass } from '@/features/profile/components/ProfileLayout'
 import { formatUserDateForReadonlyDisplay } from '@/features/profile/profileDateUtils'
 import { cn } from '@/lib/utils'
-import { FolderKanban, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ProjectMembershipDialog } from './ProjectMembershipDialog'
 
@@ -44,7 +45,7 @@ function MembershipRow({
   return (
     <li
       className={cn(
-        'flex flex-col gap-3 rounded-xl border px-4 py-3 sm:flex-row sm:items-start sm:justify-between',
+        'flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-start sm:justify-between',
         m.isActive
           ? 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/40'
           : 'border-dashed border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/20'
@@ -78,7 +79,7 @@ function MembershipRow({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 gap-1"
+            className="h-8 min-h-8 gap-1 rounded-lg px-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
             disabled={disabled}
             onClick={onEdit}
           >
@@ -89,7 +90,7 @@ function MembershipRow({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 gap-1 text-destructive hover:text-destructive"
+            className="h-8 min-h-8 gap-1 rounded-lg px-2.5 text-sm font-medium text-destructive hover:bg-red-50 hover:text-destructive dark:hover:bg-red-950/40"
             disabled={disabled}
             onClick={onRemove}
           >
@@ -122,7 +123,7 @@ export function EmployeeProjectsCard({
   const past = memberships.filter((m) => !m.isActive)
 
   const renderRows = (rows: EmployeeProjectMembership[]) => (
-    <ul className="space-y-2">
+    <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-2">
       {rows.map((m) => (
         <MembershipRow
           key={m.id}
@@ -137,35 +138,27 @@ export function EmployeeProjectsCard({
   )
 
   return (
-    <section className="rounded-3xl border border-slate-200/60 bg-white p-8 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/50">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <FolderKanban className="h-5 w-5" aria-hidden />
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-foreground">Dự án tham gia</h2>
-            <p className="text-xs text-muted-foreground">
-              {active.length > 0
-                ? `Đang tham gia ${active.length} dự án`
-                : 'Dự án nhân sự đang và đã tham gia.'}
-            </p>
-          </div>
-        </div>
-        {canEdit ? (
-          <Button
+    <ProfileCard
+      title="Dự án tham gia"
+      description={
+        active.length > 0
+          ? `Đang tham gia ${active.length} dự án`
+          : 'Dự án nhân sự đang và đã tham gia.'
+      }
+      action={
+        canEdit ? (
+          <button
             type="button"
-            size="sm"
-            className="gap-1"
+            className={profileLinkButtonClass}
             disabled={anyActionPending}
             onClick={() => setDialog({ membership: null })}
           >
-            <Plus className="h-4 w-4" aria-hidden />
+            <Plus className="size-4" aria-hidden />
             Gán dự án
-          </Button>
-        ) : null}
-      </div>
-
+          </button>
+        ) : null
+      }
+    >
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -176,11 +169,11 @@ export function EmployeeProjectsCard({
       ) : memberships.length === 0 ? (
         <p className="text-sm text-muted-foreground">Chưa tham gia dự án nào.</p>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {active.length > 0 ? renderRows(active) : null}
           {past.length > 0 ? (
             <div>
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                 Đã rời dự án
               </p>
               {renderRows(past)}
@@ -216,6 +209,6 @@ export function EmployeeProjectsCard({
           />
         </>
       ) : null}
-    </section>
+    </ProfileCard>
   )
 }
