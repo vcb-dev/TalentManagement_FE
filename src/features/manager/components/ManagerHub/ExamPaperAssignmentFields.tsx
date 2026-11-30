@@ -6,16 +6,16 @@ import { useExamPapers } from '@/features/exam-papers/hooks'
 
 const DURATION_PRESETS = [45, 60, 90, 120, 180]
 
-/** Ô "Thời gian làm bài" + các mốc nhanh; `endTimePreview` = giờ kết thúc tính từ giờ bắt đầu. */
+/**
+ * Ô "Thời gian làm bài" (phút mỗi lượt) + các mốc nhanh. Đồng hồ tính riêng cho từng học viên
+ * từ lúc họ bấm bắt đầu — không phụ thuộc giờ mở/đóng của khung vào thi.
+ */
 export function ExamDurationField({
   durationInput,
   onDurationChange,
-  endTimePreview,
 }: {
   durationInput: string
   onDurationChange: (value: string) => void
-  /** Chuỗi giờ kết thúc dự kiến — bỏ trống nếu chưa có giờ bắt đầu để tính. */
-  endTimePreview?: string
 }) {
   return (
     <div className="space-y-1.5">
@@ -58,12 +58,13 @@ export function ExamDurationField({
           })}
         </div>
       </div>
-      {endTimePreview ? (
-        <p className="text-xs text-muted-foreground">
-          Kết thúc lúc{' '}
-          <span className="font-semibold tabular-nums text-foreground">{endTimePreview}</span>
-        </p>
-      ) : null}
+      <p className="text-xs text-muted-foreground">
+        Mỗi học viên có{' '}
+        <span className="font-semibold tabular-nums text-foreground">
+          {durationInput || '—'} phút
+        </span>{' '}
+        kể từ lúc bấm bắt đầu làm bài, kể cả khi khung vào thi đóng trong lúc đang làm.
+      </p>
     </div>
   )
 }

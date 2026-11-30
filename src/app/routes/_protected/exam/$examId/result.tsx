@@ -22,11 +22,14 @@ import {
 } from '@/features/exam/hooks'
 import { useMyEnrolledClass } from '@/features/learning-path/hooks'
 import { useAuthStore } from '@/stores/auth.store'
-import { inferDurationMinutesFromStartEnd } from '@/lib/examScheduleTime'
+import { formatDurationVi } from '@/lib/examScheduleTime'
 import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
 import { formatTotalScore } from '@/features/exam-papers/scoring'
+import { formatWindowPoint } from '@/features/teacher/components/SubmissionWindowFields'
+import { dateIsoInVietnam, timeHmInVietnam } from '@/features/teacher/submissionDeadline'
 
-const DEFAULT_DURATION_SECONDS = 60 * 60 // 1 tiếng mặc định
+/** Bank JSON cũ cấp lớp không đặt thời lượng → 60 phút (khớp BE). */
+const DEFAULT_DURATION_MINUTES = 60
 
 export const Route = createFileRoute('/_protected/exam/$examId/result')({
   component: ExamResultPage,
@@ -55,6 +58,93 @@ type QuestionBank = {
   questions: ExamQuestion[]
 }
 type ApiErrorShape = { response?: { data?: { message?: string } } }
+
+const isValidBank = (b: unknown): b is QuestionBank =>
+  Array.isArray((b as { questions?: unknown[] } | null)?.questions)
+
+function formatVnPoint(ms: number): string {
+  const iso = new Date(ms).toISOString()
+  return formatWindowPoint(dateIsoInVietnam(iso), timeHmInVietnam(iso))
+}
+
+/**
+ * Màn trước khi làm bài: khung vào thi + thời gian làm bài. Đồng hồ chỉ bắt đầu khi học viên bấm
+ * "Bắt đầu làm bài" (tạo lượt làm bài ở BE) và không dừng lại kể cả khi thoát trang.
+ */
+function ExamStartCard({
+  title,
+  durationMinutes,
+  opensAtMs,
+  closesAtMs,
+  nowMs,
+  isStarting,
+  onStart,
+}: {
+  title: string
+  durationMinutes: number | null
+  opensAtMs: number | null
+  closesAtMs: number | null
+  nowMs: number
+  isStarting: boolean
+  onStart: () => void
+}) {
+  const entry =
+    opensAtMs != null && nowMs < opensAtMs
+      ? 'not_open'
+      : closesAtMs != null && nowMs >= closesAtMs
+        ? 'closed'
+        : 'open'
+  const rows = [
+    durationMinutes
+      ? { label: 'Thời gian làm bài', value: formatDurationVi(durationMinutes) }
+      : null,
+    opensAtMs != null ? { label: 'Mở vào thi', value: formatVnPoint(opensAtMs) } : null,
+    closesAtMs != null ? { label: 'Đóng vào thi', value: formatVnPoint(closesAtMs) } : null,
+  ].filter((r): r is { label: string; value: string } => r !== null)
+
+  return (
+    <div className="mx-auto max-w-xl rounded-2xl border border-border bg-card p-6 shadow-sm">
+      <h2 className="text-lg font-bold leading-snug text-foreground">{title}</h2>
+      {rows.length > 0 ? (
+        <dl className="mt-4 divide-y divide-border rounded-xl border border-border">
+          {rows.map((r) => (
+            <div key={r.label} className="flex items-center justify-between gap-4 px-4 py-2.5">
+              <dt className="text-sm text-muted-foreground">{r.label}</dt>
+              <dd className="text-right text-sm font-semibold tabular-nums text-foreground">
+                {r.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {entry === 'open' ? (
+        <>
+          {durationMinutes ? (
+            <p className="mt-4 rounded-xl border border-warning/30 bg-warning-muted/60 px-4 py-3 text-sm text-foreground">
+              Đồng hồ bắt đầu chạy ngay khi bạn bấm{' '}
+              <span className="font-semibold">Bắt đầu làm bài</span> và không dừng lại kể cả khi
+              thoát trang. Hết {formatDurationVi(durationMinutes)}, bài làm được nộp tự động.
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            className="mt-4 w-full font-bold"
+            onClick={onStart}
+            disabled={isStarting}
+          >
+            {isStarting ? 'Đang mở đề thi...' : 'Bắt đầu làm bài'}
+          </Button>
+        </>
+      ) : (
+        <p className="mt-4 rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm font-medium text-foreground">
+          {entry === 'not_open' && opensAtMs != null
+            ? `Chưa đến giờ vào thi — mở lúc ${formatVnPoint(opensAtMs)}.`
+            : 'Đã hết thời gian vào thi.'}
+        </p>
+      )}
+    </div>
+  )
+}
 
 const ExamQuestionCard = memo(function ExamQuestionCard({
   q,
@@ -189,7 +279,11 @@ function ExamResultPage() {
   const { data: mySubmissions, isLoading: isSubsLoading } = useMySubmissions()
   const { data: myClassData, isLoading: isClassLoading } = useMyEnrolledClass()
   const { data: scheduleDetail, isLoading: isScheduleLoading } = useScheduleDetail(scheduleId || '')
-  const { data: myPaperData, isLoading: isPaperLoading } = useMyExamPaper(scheduleId || '')
+  const {
+    data: myPaperData,
+    isLoading: isPaperLoading,
+    isFetching: isPaperFetching,
+  } = useMyExamPaper(scheduleId || '')
   const allLoading =
     isLoading || isSubsLoading || isClassLoading || isScheduleLoading || isPaperLoading
 
@@ -198,15 +292,10 @@ function ExamResultPage() {
   const paperBank = useMemo((): QuestionBank | null => {
     const paper = myPaperData?.paper
     if (!paper) return null
-    const duration =
-      scheduleDetail?.startTime && scheduleDetail?.endTime
-        ? (inferDurationMinutesFromStartEnd(scheduleDetail.startTime, scheduleDetail.endTime) ?? 60)
-        : 60
     const pointsMode = paper.useCriteriaScale === false
     return {
       title: paper.title,
       description: paper.description,
-      duration,
       useCriteriaScale: paper.useCriteriaScale ?? true,
       questions: paper.questions.map((q) => ({
         id: q.id,
@@ -215,18 +304,16 @@ function ExamResultPage() {
         ...(pointsMode ? { points: q.points } : {}),
       })),
     }
-  }, [myPaperData, scheduleDetail])
+  }, [myPaperData])
   const { mutateAsync: submitExamApi, isPending: isSubmitting } = useSubmitExam()
-  const { mutate: startExamApi } = useStartExam()
+  const { mutate: startExamApi, isPending: isStarting } = useStartExam()
   const employeeId = '00000000-0000-4000-8000-000000000001'
   const [questionBank, setQuestionBank] = useState<QuestionBank | null>(null)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [submitted, setSubmitted] = useState(false)
   const [timeExpired, setTimeExpired] = useState(false)
-  const [timeLeft, setTimeLeft] = useState<number | null>(null)
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const answersRef = useRef<Record<string, string>>({})
-  const startExamRequestedRef = useRef(false)
+  const autoSubmittedRef = useRef(false)
 
   const myClassId = myClassData?.enrolledClass?.id
 
@@ -239,6 +326,60 @@ function ExamResultPage() {
     )
   }, [mySubmissions, scheduleId, examId])
 
+  // Bank JSON cũ cấp lớp (thi theo lớp, không qua lịch thi).
+  const legacyClassBank =
+    !scheduleId &&
+    myClassData?.enrolledClass?.id === examId &&
+    isValidBank(myClassData.enrolledClass.examQuestions)
+      ? (myClassData.enrolledClass.examQuestions as QuestionBank)
+      : null
+
+  // Thời gian làm bài mỗi lượt (BE tính) — đợt nộp bài phản tư không tính giờ.
+  const durationMinutes: number | null = scheduleId
+    ? scheduleDetail?.isTimed === false
+      ? null
+      : (scheduleDetail?.durationMinutes ?? DEFAULT_DURATION_MINUTES)
+    : (legacyClassBank?.duration ?? DEFAULT_DURATION_MINUTES)
+  const opensAtMs = scheduleDetail?.opensAt ? Date.parse(scheduleDetail.opensAt) : null
+  const closesAtMs = scheduleDetail?.closesAt ? Date.parse(scheduleDetail.closesAt) : null
+
+  const hasApiResult = !!data?.some((r) => r.employeeId === userId)
+  const isAttemptStarted = activeSubmission?.status === 'started'
+  const isAlreadySubmitted =
+    submitted || hasApiResult || (!!activeSubmission && activeSubmission.status !== 'started')
+  // Hạn của lượt làm bài = lúc bắt đầu (submission tạo ở BE) + thời gian làm bài — tải lại trang
+  // hay vào lại sau vẫn tính tiếp, không reset.
+  const attemptDeadlineMs =
+    isAttemptStarted && activeSubmission && durationMinutes != null
+      ? Date.parse(activeSubmission.createdAt) + durationMinutes * 60_000
+      : null
+
+  // Giờ máy chủ = giờ máy + độ lệch đo lúc tải lịch thi; tick 1s khi đang làm bài.
+  const clockOffsetMs = scheduleDetail?.clockOffsetMs ?? 0
+  const [clientNowMs, setClientNowMs] = useState(() => Date.now())
+  const isTicking = attemptDeadlineMs != null && !isAlreadySubmitted && !timeExpired
+  useEffect(() => {
+    const id = setInterval(() => setClientNowMs(Date.now()), isTicking ? 1000 : 15_000)
+    return () => clearInterval(id)
+  }, [isTicking])
+  const nowMs = clientNowMs + clockOffsetMs
+  const timeLeft =
+    attemptDeadlineMs != null && !isAlreadySubmitted
+      ? Math.max(0, Math.floor((attemptDeadlineMs - nowMs) / 1000))
+      : null
+
+  const handleStartExam = () => {
+    startExamApi(
+      { classId: !scheduleId ? examId : undefined, scheduleId },
+      {
+        onError: (err) =>
+          toast.error(
+            (err as ApiErrorShape)?.response?.data?.message || 'Không bắt đầu được bài thi'
+          ),
+      }
+    )
+  }
+
   // 1. Chặn logic khởi tạo nếu đang tải dữ liệu — phải đợi TẤT CẢ sources
   useEffect(() => {
     if (allLoading) return
@@ -246,21 +387,15 @@ function ExamResultPage() {
     try {
       // scheduleDetail.examQuestions đôi khi chỉ là metadata chấm điểm
       // ({duration, criteriaWeights}) cho lịch dùng ExamPaper, không phải bộ câu hỏi —
-      // chỉ chấp nhận làm bank khi có mảng questions thật sự.
-      const isValidBank = (b: unknown): b is { questions: unknown[] } =>
-        Array.isArray((b as { questions?: unknown[] })?.questions)
-
+      // chỉ chấp nhận làm bank (isValidBank) khi có mảng questions thật sự.
       const submissionKey = `member_exam_submission_v1:${userId}:${examId}${scheduleId ? `:${scheduleId}` : ''}`
       const existingSubmission = localStorage.getItem(submissionKey)
 
       // Check if already submitted via API results or my submissions list
-      const hasApiResult = data && data.length > 0 && data.some((r) => r.employeeId === userId)
       const isActuallySubmitted = activeSubmission && activeSubmission.status !== 'started'
 
       if (hasApiResult || isActuallySubmitted || (existingSubmission && isActuallySubmitted)) {
-        console.log('[TakeExam] Submission found. Status: Submitted')
         setSubmitted(true)
-        setTimeLeft(null)
 
         const sub = activeSubmission
 
@@ -303,15 +438,10 @@ function ExamResultPage() {
         return
       }
 
-      // Chưa nộp bài — đảm bảo có submission trước (đề thi lớp Editor chỉ được gán
-      // ngẫu nhiên khi start-exam tạo submission). Không đợi bank có sẵn mới gọi,
-      // nếu không sẽ bị kẹt vì my-paper trả về null khi chưa có submission.
-      if (!activeSubmission && !startExamRequestedRef.current) {
-        startExamRequestedRef.current = true
-        startExamApi({ classId: !scheduleId ? examId : undefined, scheduleId })
-      }
+      // Chưa bắt đầu → màn "Bắt đầu làm bài"; chỉ nạp đề khi đã có lượt làm bài (start-exam
+      // tạo submission và gán đề ngẫu nhiên — lớp Editor).
+      if (!activeSubmission) return
 
-      // If not submitted, proceed with timer initialization
       let bank = paperBank
       if (!bank && scheduleId && isValidBank(scheduleDetail?.examQuestions)) {
         bank = scheduleDetail.examQuestions as typeof paperBank
@@ -338,29 +468,6 @@ function ExamResultPage() {
           for (const q of bank.questions) initialAnswers[q.id] = ''
         }
         setAnswers(initialAnswers)
-
-        const durationSeconds = (bank.duration || 60) * 60
-
-        // Logic: Countdown = Giờ kết thúc (lịch thi hoặc startTime + duration) - Thời gian hiện tại
-        let finalTimeLeft = durationSeconds
-
-        if (scheduleId && scheduleDetail?.dateIso && scheduleDetail?.startTime) {
-          try {
-            const startMs = new Date(
-              `${scheduleDetail.dateIso}T${scheduleDetail.startTime}:00+07:00`
-            ).getTime()
-            const durationMs = durationSeconds * 1000
-
-            // Logic: Luôn kết thúc tại (Giờ bắt đầu + Thời lượng bài thi)
-            const finalEndMs = startMs + durationMs
-
-            if (!isNaN(finalEndMs)) {
-              finalTimeLeft = Math.max(0, Math.floor((finalEndMs - Date.now()) / 1000))
-            }
-          } catch {}
-        }
-
-        setTimeLeft(finalTimeLeft)
       }
     } catch (err) {
       console.error('[TakeExam] Init error:', err)
@@ -370,12 +477,10 @@ function ExamResultPage() {
     userId,
     examId,
     scheduleId,
-    data,
-    mySubmissions,
+    hasApiResult,
     myClassData,
     scheduleDetail,
     activeSubmission,
-    startExamApi,
     paperBank,
   ])
 
@@ -389,20 +494,6 @@ function ExamResultPage() {
       )
     }
   }, [answers, submitted, examId, scheduleId, userId])
-
-  // Countdown logic
-  useEffect(() => {
-    if (timeLeft === null || submitted || timeLeft <= 0 || allLoading) return
-    timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev === null || prev <= 1) return 0
-        return prev - 1
-      })
-    }, 1000)
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current)
-    }
-  }, [timeLeft === null, submitted]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const unansweredCount = useMemo(() => {
     if (!questionBank?.questions) return 0
@@ -425,8 +516,6 @@ function ExamResultPage() {
       toast.error(`Bạn còn ${unansweredCount} câu chưa trả lời`)
       return
     }
-
-    if (timerRef.current) clearInterval(timerRef.current)
 
     // Lấy đáp án mới nhất từ ref (tránh stale closure)
     let finalAnswers = answersRef.current
@@ -477,22 +566,21 @@ function ExamResultPage() {
     }
   }
 
-  // Tự động nộp khi hết giờ — CHỈ nộp khi có bộ câu hỏi, tránh tạo bài nộp trắng
+  // Tự động nộp khi hết giờ của lượt — CHỈ nộp khi có bộ câu hỏi, tránh tạo bài nộp trắng.
+  // Chạy lại khi đề tải xong muộn hơn lúc hết giờ (vào lại trang sau khi hết giờ).
   useEffect(() => {
-    if (timeLeft !== 0 || submitted || isSubmitting) return
-    if (!questionBank) {
-      // Không có bộ câu hỏi = đang xem lại sau khi hết giờ, không nộp lại
-      setTimeExpired(true)
-      return
-    }
+    if (timeLeft !== 0 || submitted) return
     setTimeExpired(true)
+    if (!questionBank || autoSubmittedRef.current) return
     // Thêm jitter (độ trễ ngẫu nhiên 0-5s) để tránh 200 người cùng nộp bài 1 lúc gây sập server
     const jitter = Math.floor(Math.random() * 5000)
     const timer = setTimeout(() => {
+      if (autoSubmittedRef.current) return
+      autoSubmittedRef.current = true
       void submitAction(true)
     }, jitter)
     return () => clearTimeout(timer)
-  }, [timeLeft]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [timeLeft, questionBank, submitted]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Màu timer: đỏ nhấp nháy <= 5 phút, vàng <= 15 phút, xanh bình thường
   const timerColor =
@@ -527,8 +615,15 @@ function ExamResultPage() {
                 <circle cx="12" cy="12" r="10" />
                 <polyline points="12 6 12 12 16 14" />
               </svg>
-              <span className="font-mono text-2xl font-bold tracking-widest">
-                {formatTime(timeLeft)}
+              <span className="flex flex-col leading-tight">
+                <span className="font-mono text-2xl font-bold tracking-widest">
+                  {formatTime(timeLeft)}
+                </span>
+                {attemptDeadlineMs != null ? (
+                  <span className="text-xs font-medium opacity-80">
+                    Nộp trước {timeHmInVietnam(new Date(attemptDeadlineMs).toISOString())}
+                  </span>
+                ) : null}
               </span>
               {timeLeft <= 300 && <span className="text-sm font-semibold">Sắp hết giờ!</span>}
             </div>
@@ -643,11 +738,29 @@ function ExamResultPage() {
     )
   }
 
-  if (!questionBank && allLoading) {
+  // Vừa bắt đầu: đề (lớp Editor) đang được gán / tải lại.
+  if (allLoading || (isAttemptStarted && isPaperFetching)) {
     return (
       <div className="flex min-h-[400px] items-center justify-center text-muted-foreground">
         Đang tải dữ liệu bài thi...
       </div>
+    )
+  }
+
+  if (!activeSubmission && !isAlreadySubmitted && (scheduleId || legacyClassBank)) {
+    return (
+      <>
+        <PageHeader title="Làm bài thi" onBack={() => navigate({ to: '/exam' })} />
+        <ExamStartCard
+          title={scheduleDetail?.title || legacyClassBank?.title || 'Bài thi'}
+          durationMinutes={durationMinutes}
+          opensAtMs={opensAtMs}
+          closesAtMs={closesAtMs}
+          nowMs={nowMs}
+          isStarting={isStarting}
+          onStart={handleStartExam}
+        />
+      </>
     )
   }
 

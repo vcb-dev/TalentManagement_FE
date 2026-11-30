@@ -117,7 +117,7 @@ export const examApi = {
 
   getScheduleDetail: async (id: string) => {
     const res = await apiClient.get<unknown>(`/me/exam-schedule/${id}`)
-    return res.data as {
+    const data = res.data as {
       id: string
       classId: string
       title: string
@@ -125,7 +125,18 @@ export const examApi = {
       startTime: string
       endTime: string
       examQuestions: any
+      /** false = đợt nộp bài phản tư (không tính giờ). Thiếu = BE cũ. */
+      isTimed?: boolean
+      /** Khung vào thi (ISO) và số phút làm bài mỗi lượt — null với đợt nộp bài phản tư. */
+      opensAt?: string | null
+      closesAt?: string | null
+      durationMinutes?: number | null
+      /** Giờ máy chủ lúc trả về — bù lệch đồng hồ máy học viên khi đếm ngược. */
+      serverNow?: string
     }
+    // Lệch giữa giờ máy chủ và máy học viên, tính ngay lúc nhận phản hồi (cache vẫn đúng về sau).
+    const serverMs = data.serverNow ? Date.parse(data.serverNow) : Number.NaN
+    return { ...data, clockOffsetMs: Number.isFinite(serverMs) ? serverMs - Date.now() : 0 }
   },
 
   startExam: async (body: { classId?: string; scheduleId?: string }) => {

@@ -41,6 +41,8 @@ export type TeamExamInput = {
   examPaperIds?: string[]
   durationMinutes?: number
   criteriaWeights?: EssayCriteriaWeights
+  /** Ngày đóng khung vào thi (giờ đóng = endTime). */
+  endDateIso?: string
 }
 
 function computeSummaryFromMembers(
@@ -166,6 +168,16 @@ export const managerApi = {
           classKind: z.string().nullable().optional().default(null),
           /** Team được giao của lịch thi theo team; rỗng với lịch thi của lớp học. */
           targetTeams: z.array(teamExamTargetTeamApiSchema).optional().default([]),
+          /** Khung vào thi + số phút làm bài mỗi lượt; null với đợt nộp bài phản tư. */
+          examWindow: z
+            .object({
+              opensAt: z.string(),
+              closesAt: z.string(),
+              durationMinutes: z.number().int(),
+            })
+            .nullable()
+            .optional()
+            .default(null),
         })
       ),
       res.data,
@@ -392,6 +404,8 @@ export const managerApi = {
       examPaperIds?: string[]
       durationMinutes?: number
       criteriaWeights?: EssayCriteriaWeights
+      /** Ngày đóng khung vào thi (giờ đóng = endTime). */
+      endDateIso?: string
     }
   ) => {
     const res = await apiClient.post<unknown>(`/manager/classes/${classId}/schedules`, input)

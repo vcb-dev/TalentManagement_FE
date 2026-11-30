@@ -15,7 +15,11 @@ import { Input } from '@/components/ui/input'
 import { useBulkCreateExamSchedules } from '@/features/editor-classes/hooks'
 import type { bulkExamScheduleResultApiSchema } from '@/features/editor-classes/schemas'
 import { useExamPapers } from '@/features/exam-papers/hooks'
-import { addMinutesToHm } from '@/lib/examScheduleTime'
+import {
+  SubmissionWindowFields,
+  submissionWindowDraftError,
+  type SubmissionWindowDraft,
+} from '@/features/teacher/components/SubmissionWindowFields'
 
 type BulkResult = z.infer<typeof bulkExamScheduleResultApiSchema>
 
@@ -24,8 +28,16 @@ const FIELD_LABEL = 'mb-1 block text-xs font-semibold text-muted-foreground'
 function BulkScheduleForm({ onResult }: { onResult: (r: BulkResult) => void }) {
   const { data: papers = [], isLoading: loadingPapers } = useExamPapers()
   const bulkCreate = useBulkCreateExamSchedules()
-  const [dateIso, setDateIso] = useState('')
-  const [startTime, setStartTime] = useState('09:00')
+  // Khung vào thi chung cho mọi lớp Editor: mở → đóng; mỗi lượt làm bài `durationInput` phút.
+  const [entryWindow, setEntryWindow] = useState<SubmissionWindowDraft>({
+    openDate: '',
+    openTime: '09:00',
+    closeDate: '',
+    closeTime: '23:59',
+  })
+  const changeWindow = (next: SubmissionWindowDraft) =>
+    setEntryWindow(next.openDate && !next.closeDate ? { ...next, closeDate: next.openDate } : next)
+  const windowError = submissionWindowDraftError(entryWindow, 'exam')
   const [durationInput, setDurationInput] = useState('90')
   const [topic, setTopic] = useState('Thi định kỳ lớp Editor')
   const activePapers = papers.filter((p) => p.isActive)
@@ -45,7 +57,10 @@ function BulkScheduleForm({ onResult }: { onResult: (r: BulkResult) => void }) {
   }
 
   const submit = (dryRun: boolean) => {
-    if (!dateIso) return
+    if (windowError) {
+      toast.error(windowError)
+      return
+    }
     const durationMin = Number.parseInt(durationInput.trim(), 10)
     if (!Number.isInteger(durationMin) || durationMin < 1 || durationMin > 1440) {
       toast.error('Thời gian làm bài phải từ 1 đến 1440 phút')
@@ -57,9 +72,10 @@ function BulkScheduleForm({ onResult }: { onResult: (r: BulkResult) => void }) {
     }
     bulkCreate.mutate(
       {
-        dateIso,
-        startTime,
-        endTime: addMinutesToHm(startTime, durationMin),
+        dateIso: entryWindow.openDate,
+        startTime: entryWindow.openTime,
+        endTime: entryWindow.closeTime,
+        endDateIso: entryWindow.closeDate,
         topic,
         paperIds: selectedPaperIds,
         durationMinutes: durationMin,
@@ -69,33 +85,17 @@ function BulkScheduleForm({ onResult }: { onResult: (r: BulkResult) => void }) {
     )
   }
 
-  const disabled = !dateIso || bulkCreate.isPending || selectedPaperIds.length === 0
+  const disabled = !!windowError || bulkCreate.isPending || selectedPaperIds.length === 0
 
   return (
     <div className="min-w-0">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
-        <div>
-          <label htmlFor="editor-bulk-date" className={FIELD_LABEL}>
-            Ngày thi
-          </label>
-          <Input
-            id="editor-bulk-date"
-            type="date"
-            value={dateIso}
-            onChange={(e) => setDateIso(e.target.value)}
-          />
-        </div>
-        <div>
-          <label htmlFor="editor-bulk-start" className={FIELD_LABEL}>
-            Giờ bắt đầu
-          </label>
-          <Input
-            id="editor-bulk-start"
-            type="time"
-            value={startTime}
-            onChange={(e) => setStartTime(e.target.value)}
-          />
-        </div>
+      <SubmissionWindowFields
+        idPrefix="editor-bulk-window"
+        variant="exam"
+        value={entryWindow}
+        onChange={changeWindow}
+      />
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="editor-bulk-duration" className={FIELD_LABEL}>
             Thời gian làm bài (phút)
@@ -154,12 +154,9 @@ function BulkScheduleForm({ onResult }: { onResult: (r: BulkResult) => void }) {
       </div>
 
       <p className="mt-2 text-xs text-muted-foreground">
-        Giờ kết thúc = giờ bắt đầu + thời gian làm bài
-        {durationInput
-          ? ` (kết thúc ${addMinutesToHm(startTime, Number.parseInt(durationInput, 10) || 0)})`
-          : ''}
-        . Mỗi thành viên sẽ được gán ngẫu nhiên 1 trong các đề đã chọn khi vào thi. Giáo viên chấm
-        được phân công chấm chéo (không chấm lớp mình dạy).
+        Mỗi thành viên bắt đầu làm bài lúc nào cũng được trong khung vào thi, và có{' '}
+        {durationInput || '—'} phút kể từ lúc bắt đầu. Mỗi người được gán ngẫu nhiên 1 trong các đề
+        đã chọn khi vào thi. Giáo viên chấm được phân công chấm chéo (không chấm lớp mình dạy).
       </p>
       <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" disabled={disabled} onClick={() => submit(true)}>
