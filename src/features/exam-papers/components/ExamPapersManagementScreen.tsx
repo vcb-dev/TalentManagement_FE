@@ -1,5 +1,5 @@
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { Eye, EyeOff, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, FileText, Lightbulb, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ManagerScreenLayout } from '@/features/manager/components/ManagerHub/ManagerScreenLayout'
 import { ExamManagementTabs } from '@/features/manager/components/ManagerHub/ExamManagementTabs'
@@ -45,19 +45,45 @@ import {
   sumCriteriaWeights,
   type EssayCriteriaWeights,
 } from '@/features/exam-papers/criteria'
+import {
+  composeQuestionStem,
+  extractHintFromQuestion,
+  hintToEditorText,
+  splitQuestionHint,
+} from '@/features/exam-papers/questionHint'
 import { CriteriaWeightsField, NO_SPINNER } from './CriteriaWeightsField'
 
 const OPTIONS_PER_MCQ = 4
 
-type McqDraft = { stem: string; options: string[]; correctIndex: number }
-type EssayDraft = { stem: string; criteriaWeights: EssayCriteriaWeights }
+// DB chỉ có một trường `stem`; form tách thành câu hỏi + gợi ý (mỗi dòng một ý)
+// và ghép lại khi lưu (xem composeQuestionStem).
+type QuestionText = { question: string; hint: string }
+type McqDraft = QuestionText & { options: string[]; correctIndex: number }
+type EssayDraft = QuestionText & { criteriaWeights: EssayCriteriaWeights }
 
 function emptyMcq(): McqDraft {
-  return { stem: '', options: Array.from({ length: OPTIONS_PER_MCQ }, () => ''), correctIndex: 0 }
+  return {
+    question: '',
+    hint: '',
+    options: Array.from({ length: OPTIONS_PER_MCQ }, () => ''),
+    correctIndex: 0,
+  }
 }
 
 function emptyEssay(): EssayDraft {
-  return { stem: '', criteriaWeights: { ...DEFAULT_ESSAY_CRITERIA_WEIGHTS } }
+  return { question: '', hint: '', criteriaWeights: { ...DEFAULT_ESSAY_CRITERIA_WEIGHTS } }
+}
+
+function textFromStem(stem: string): QuestionText {
+  const { question, hint } = splitQuestionHint(stem)
+  return { question, hint: hintToEditorText(hint) }
+}
+
+function absorbPastedHint<T extends QuestionText>(q: T): T {
+  const moved = extractHintFromQuestion(q.question, q.hint)
+  return moved.question === q.question
+    ? q
+    : { ...q, question: moved.question, hint: moved.hintText }
 }
 
 function AutoResizeTextarea({ className, value, ...props }: ComponentProps<typeof Textarea>) {
@@ -86,7 +112,7 @@ function toDraft(questions: ExamPaperQuestionInput[]): { mcq: McqDraft[]; essay:
   const mcq = questions
     .filter((q) => q.type === 'mcq')
     .map((q) => ({
-      stem: q.stem,
+      ...textFromStem(q.stem),
       options:
         q.options && q.options.length > 0
           ? [...q.options]
@@ -96,7 +122,7 @@ function toDraft(questions: ExamPaperQuestionInput[]): { mcq: McqDraft[]; essay:
   const essay = questions
     .filter((q) => q.type === 'essay')
     .map((q) => ({
-      stem: q.stem,
+      ...textFromStem(q.stem),
       criteriaWeights: { ...DEFAULT_ESSAY_CRITERIA_WEIGHTS, ...(q.criteriaWeights ?? {}) },
     }))
   // Không ép sẵn câu trống — đề có thể chỉ gồm trắc nghiệm hoặc chỉ tự luận
@@ -107,7 +133,7 @@ function toQuestions(mcq: McqDraft[], essay: EssayDraft[]): ExamPaperQuestionInp
   return [
     ...mcq.map((q, idx) => ({
       type: 'mcq' as const,
-      stem: q.stem,
+      stem: composeQuestionStem(q.question, q.hint),
       options: q.options,
       correctIndex: q.correctIndex,
       points: 1,
@@ -115,7 +141,7 @@ function toQuestions(mcq: McqDraft[], essay: EssayDraft[]): ExamPaperQuestionInp
     })),
     ...essay.map((q, idx) => ({
       type: 'essay' as const,
-      stem: q.stem,
+      stem: composeQuestionStem(q.question, q.hint),
       options: null,
       correctIndex: null,
       // Điểm câu tự luận không nhập tay nữa — chấm thuần theo % thang tiêu chí
@@ -182,8 +208,13 @@ function PaperBuilderForm({
       toast.error('Ngưỡng điểm đạt phải là số nguyên từ 0 đến 100')
       return
     }
-    for (const [idx, q] of mcq.entries()) {
-      if (!q.stem.trim()) {
+    // Ô câu hỏi còn lẫn "Gợi ý:" (dán xong bấm lưu ngay, chưa rời ô) → tách trước khi lưu
+    const mcqToSave = mcq.map(absorbPastedHint)
+    if (mcqToSave.some((q, i) => q !== mcq[i])) setMcq(mcqToSave)
+    const essayToSave = essay.map(absorbPastedHint)
+    if (essayToSave.some((q, i) => q !== essay[i])) setEssay(essayToSave)
+    for (const [idx, q] of mcqToSave.entries()) {
+      if (!q.question.trim()) {
         toast.error(`Câu trắc nghiệm ${idx + 1}: thiếu nội dung`)
         return
       }
@@ -192,8 +223,8 @@ function PaperBuilderForm({
         return
       }
     }
-    for (const [idx, q] of essay.entries()) {
-      if (!q.stem.trim()) {
+    for (const [idx, q] of essayToSave.entries()) {
+      if (!q.question.trim()) {
         toast.error(`Câu tự luận ${idx + 1}: thiếu nội dung`)
         return
       }
@@ -211,7 +242,7 @@ function PaperBuilderForm({
       description: description.trim() || null,
       isActive,
       passScore,
-      questions: toQuestions(mcq, essay),
+      questions: toQuestions(mcqToSave, essayToSave),
     })
   }
 
@@ -359,7 +390,7 @@ function PaperBuilderForm({
 
         <FormSection
           title={`Câu trắc nghiệm (${mcq.length})`}
-          description="Bấm chữ cái A–D để đánh dấu đáp án đúng."
+          description="Bấm chữ cái A–D để đánh dấu đáp án đúng. Mỗi câu có thể thêm gợi ý."
           action={addButton(addMcq, 'Thêm câu')}
         >
           {mcq.length === 0 ? (
@@ -374,12 +405,23 @@ function PaperBuilderForm({
                     onRemove={() => setMcq((prev) => prev.filter((_, i) => i !== idx))}
                   >
                     <AutoResizeTextarea
-                      value={q.stem}
-                      onChange={(e) => updateMcq(idx, { stem: e.target.value })}
+                      value={q.question}
+                      onChange={(e) => updateMcq(idx, { question: e.target.value })}
+                      onBlur={() =>
+                        setMcq((prev) => prev.map((x, i) => (i === idx ? absorbPastedHint(x) : x)))
+                      }
                       placeholder="Nội dung câu hỏi"
                       aria-label={`Nội dung câu trắc nghiệm ${idx + 1}`}
                       autoFocus={autoFocusKey === `mcq-${idx}`}
                       className="min-h-[52px] rounded-xl bg-card text-sm leading-relaxed"
+                    />
+                    {/* Trắc nghiệm ít khi cần gợi ý → thu gọn thành nút, bấm mới mở ô */}
+                    <QuestionHintField
+                      id={`mcq-${idx}-hint`}
+                      value={q.hint}
+                      onChange={(hint) => updateMcq(idx, { hint })}
+                      placeholder="VD: Nhớ lại nguyên tắc giữ chân người xem ở 3 giây đầu."
+                      collapsible
                     />
                   </QuestionHeader>
                   <div
@@ -436,7 +478,7 @@ function PaperBuilderForm({
 
         <FormSection
           title={`Câu tự luận (${essay.length})`}
-          description="Giáo viên chấm theo % của 3 tiêu chí; tổng phải bằng 100%."
+          description="Mỗi câu có ô Gợi ý (không bắt buộc). Giáo viên chấm theo % của 3 tiêu chí; tổng phải bằng 100%."
           action={addButton(addEssay, 'Thêm câu')}
         >
           {essay.length === 0 ? (
@@ -451,12 +493,25 @@ function PaperBuilderForm({
                     onRemove={() => setEssay((prev) => prev.filter((_, i) => i !== idx))}
                   >
                     <AutoResizeTextarea
-                      value={q.stem}
-                      onChange={(e) => updateEssay(idx, { stem: e.target.value })}
+                      value={q.question}
+                      onChange={(e) => updateEssay(idx, { question: e.target.value })}
+                      onBlur={() =>
+                        setEssay((prev) =>
+                          prev.map((x, i) => (i === idx ? absorbPastedHint(x) : x))
+                        )
+                      }
                       placeholder="Nội dung câu hỏi tự luận"
                       aria-label={`Nội dung câu tự luận ${idx + 1}`}
                       autoFocus={autoFocusKey === `essay-${idx}`}
                       className="min-h-[72px] rounded-xl bg-card text-sm leading-relaxed"
+                    />
+                    <QuestionHintField
+                      id={`essay-${idx}-hint`}
+                      value={q.hint}
+                      onChange={(hint) => updateEssay(idx, { hint })}
+                      placeholder={
+                        'VD: Sản phẩm nào, vì sao anh/chị muốn tìm hiểu kỹ hơn.\nAnh/chị đã tự làm gì để hiểu sản phẩm.'
+                      }
                     />
                   </QuestionHeader>
                   <div className="mt-3 sm:pl-9">
@@ -532,6 +587,65 @@ function QuestionHeader({
       >
         <Trash2 className="h-4 w-4" />
       </Button>
+    </div>
+  )
+}
+
+/**
+ * Ô "Gợi ý" của một câu hỏi — mỗi dòng một ý, khi lưu ghép vào stem
+ * (composeQuestionStem) và trang làm bài hiển thị thành khối Gợi ý riêng.
+ * `collapsible`: khi chưa có gợi ý thì chỉ hiện nút "Thêm gợi ý".
+ */
+function QuestionHintField({
+  id,
+  value,
+  onChange,
+  placeholder,
+  collapsible = false,
+}: {
+  id: string
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  collapsible?: boolean
+}) {
+  const [expanded, setExpanded] = useState(false)
+
+  if (collapsible && !expanded && !value.trim()) {
+    return (
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        className="mt-1.5 inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/35"
+      >
+        <Lightbulb className="size-3.5 text-amber-500" aria-hidden="true" />
+        Thêm gợi ý
+      </button>
+    )
+  }
+
+  return (
+    <div className="mt-2 rounded-xl bg-muted/60 p-3">
+      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <label
+          htmlFor={id}
+          className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+        >
+          <Lightbulb className="size-3.5 text-amber-500" aria-hidden="true" />
+          Gợi ý
+        </label>
+        <span className="text-xs text-muted-foreground">
+          Không bắt buộc · mỗi dòng một ý, học viên thấy dạng gạch đầu dòng
+        </span>
+      </div>
+      <AutoResizeTextarea
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoFocus={collapsible && expanded}
+        className="min-h-16 rounded-lg bg-card text-sm leading-relaxed"
+      />
     </div>
   )
 }

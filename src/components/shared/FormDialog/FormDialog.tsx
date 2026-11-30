@@ -39,7 +39,7 @@ export function FormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          'flex max-h-[min(92dvh,900px)] max-w-2xl flex-col gap-0 overflow-hidden p-0',
+          'flex max-h-[min(92dvh,900px)] max-w-2xl flex-col gap-0 overflow-clip p-0',
           // Control trong modal (Select, Checkbox, vòng focus) theo màu thương hiệu xanh thay vì tím mặc định.
           '[--primary:var(--button)] [--ring:var(--button)] dark:[--primary:158_64%_52%] dark:[--ring:158_64%_52%]',
           className
@@ -64,7 +64,7 @@ export function FormDialog({
             </div>
           </div>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">
+        <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">
           {children}
         </div>
         <div className="border-t border-border/70 bg-muted/30 px-6 py-3.5">{footer}</div>

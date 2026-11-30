@@ -159,7 +159,7 @@ export function ExamPaperPicker({
               <li key={p.id}>
                 <label
                   className={cn(
-                    'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-button/35',
+                    'relative flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-button/35',
                     checked
                       ? 'border-button/40 bg-card shadow-sm'
                       : 'border-transparent hover:bg-card'
