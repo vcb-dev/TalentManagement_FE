@@ -84,24 +84,27 @@ export const examSubmissionApiSchema = z.object({
       title: z.string(),
       /** false = đề chấm theo điểm (/10), mỗi câu có điểm + nhận xét (grades[qId].note). */
       useCriteriaScale: z.boolean().optional(),
-      questions: z.array(
-        z.object({
-          id: z.string().uuid(),
-          type: z.enum(['mcq', 'essay']),
-          stem: z.string(),
-          options: z.array(z.string()).nullable().optional(),
-          points: z.number().int(),
-          criteriaWeights: z
-            .object({
-              ly_thuyet: z.number().int(),
-              thuc_te: z.number().int(),
-              trinh_bay: z.number().int(),
-            })
-            .nullable()
-            .optional(),
-          sortOrder: z.number().int(),
-        })
-      ),
+      questions: z
+        .array(
+          z.object({
+            id: z.string().uuid(),
+            type: z.enum(['mcq', 'essay']),
+            stem: z.string(),
+            options: z.array(z.string()).nullable().optional(),
+            points: z.number().int(),
+            criteriaWeights: z
+              .object({
+                ly_thuyet: z.number().int(),
+                thuc_te: z.number().int(),
+                trinh_bay: z.number().int(),
+              })
+              .nullable()
+              .optional(),
+            sortOrder: z.number().int(),
+          })
+        )
+        // GET /exams/my-submissions chỉ trả cấu hình đề (thang điểm), không kèm câu hỏi
+        .default([]),
     })
     .nullable()
     .optional(),

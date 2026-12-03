@@ -17,6 +17,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { z } from 'zod'
+import { formatTotalScore } from '@/features/exam-papers/scoring'
 import { ManagerScreenLayout } from './ManagerScreenLayout'
 
 /** BOD/HR/MANAGER chấm chéo toàn hệ thống — không giới hạn theo lớp/lịch được gán. */
@@ -737,7 +738,12 @@ export function ManagerGradingScreen() {
                     <div className="mb-4 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
                       <div className="rounded-lg bg-muted/50 p-3">
                         <div className="text-xs text-muted-foreground">Điểm số</div>
-                        <div className="font-semibold">{f.submission.totalScore ?? '—'}</div>
+                        <div className="font-semibold">
+                          {formatTotalScore(
+                            f.submission.totalScore,
+                            f.submission.examPaper?.useCriteriaScale
+                          )}
+                        </div>
                       </div>
 
                       <div className="rounded-lg bg-muted/50 p-3">
