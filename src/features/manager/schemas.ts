@@ -115,6 +115,13 @@ export const managerClassScheduleApiSchema = z.object({
 
 const classCourseRefSchema = z.object({ id: z.string().uuid(), title: z.string() })
 
+/** Team được giao của lịch thi theo team, kèm phòng ban. */
+export const teamExamTargetTeamApiSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  departmentName: z.string().nullable(),
+})
+
 export const managerClassApiSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -153,16 +160,12 @@ export const managerClassApiSchema = z.object({
   members: z.array(managerClassMemberApiSchema),
   examQuestions: z.any().nullable(),
   schedules: z.array(managerClassScheduleApiSchema).optional(),
+  /** Lớp ẩn TEAM_EXAM: team + phòng ban được giao; rỗng với lớp học thường. */
+  targetTeams: z.array(teamExamTargetTeamApiSchema).optional().default([]),
 })
 
 /** Lớp ẩn `kind = 'TEAM_EXAM'` của lịch thi theo team (BE tự tạo, không hiện ở danh sách lớp học). */
 export const TEAM_EXAM_CLASS_KIND = 'TEAM_EXAM'
-
-export const teamExamTargetTeamApiSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string(),
-  departmentName: z.string().nullable(),
-})
 
 /** GET /manager/team-exams/team-options */
 export const teamExamTeamOptionsApiSchema = z.object({
