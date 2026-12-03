@@ -5,7 +5,16 @@ import { Button } from '@/components/ui/button'
 import { useManagerSubmissions } from '@/features/exam/hooks'
 import { useGetFeedback } from '@/features/learning-path/hooks'
 import { useManagerClasses } from '@/features/manager/hooks'
-import type { managerClassApiSchema } from '@/features/manager/schemas'
+import { TEAM_EXAM_CLASS_KIND, type managerClassApiSchema } from '@/features/manager/schemas'
+import {
+  ALL,
+  classOptions,
+  departmentOptions,
+  filterGradingRows,
+  tabCounts,
+  type GradingStatusFilter,
+  type GradingTab,
+} from '@/features/manager/gradingFilters'
 import {
   dateIsoInVietnam,
   explicitSubmissionDeadlineIso,
@@ -14,7 +23,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth.store'
 import { useNavigate } from '@tanstack/react-router'
-import { Loader2 } from 'lucide-react'
+import { Loader2, School, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { z } from 'zod'
 import { formatTotalScore } from '@/features/exam-papers/scoring'
@@ -108,6 +117,86 @@ type FlatRow = {
   pending: number
   drafts: number
   usesExamPaperSystem: boolean
+  /** Lịch thi theo team (lớp ẩn TEAM_EXAM). */
+  isTeamExam: boolean
+  /** Phòng ban của các team được giao (lịch thi theo team). */
+  departments: string[]
+  /** Tên các team được giao (lịch thi theo team). */
+  teamNames: string[]
+}
+
+/** Dòng phụ dưới tên kỳ thi: lớp học, hoặc phòng ban + team với lịch thi theo team. */
+function rowScopeLabel(row: FlatRow): string {
+  if (!row.isTeamExam) return `Lớp: ${row.className}`
+  const departments = row.departments.length > 0 ? row.departments.join(', ') : '—'
+  return `Phòng ban: ${departments} · Team: ${row.teamNames.join(', ') || '—'}`
+}
+
+/** Thông tin team/phòng ban của lớp — dùng cho lọc theo phòng ban. */
+function teamInfo(c: ManagerClassRow): Pick<FlatRow, 'isTeamExam' | 'departments' | 'teamNames'> {
+  const isTeamExam = c.kind === TEAM_EXAM_CLASS_KIND
+  const teams = isTeamExam ? c.targetTeams : []
+  return {
+    isTeamExam,
+    departments: [...new Set(teams.map((t) => t.departmentName).filter((d): d is string => !!d))],
+    teamNames: teams.map((t) => t.name),
+  }
+}
+
+const GRADING_TABS: Array<{ value: GradingTab; label: string; icon: typeof School }> = [
+  { value: 'class', label: 'Lớp học', icon: School },
+  { value: 'team', label: 'Team theo phòng ban', icon: Users },
+]
+
+/** Tab theo loại lịch thi — cùng kiểu thanh tab ở "Quản lý lớp học". */
+function GradingTabBar({
+  active,
+  counts,
+  onChange,
+}: {
+  active: GradingTab
+  counts: Record<GradingTab, number> | null
+  onChange: (tab: GradingTab) => void
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Loại lịch thi"
+      className="flex w-fit items-center gap-1 rounded-2xl border border-border bg-muted/40 p-1"
+    >
+      {GRADING_TABS.map((t) => {
+        const selected = active === t.value
+        return (
+          <button
+            key={t.value}
+            type="button"
+            role="tab"
+            id={`grading-tab-${t.value}`}
+            aria-selected={selected}
+            aria-controls="grading-tab-panel"
+            onClick={() => onChange(t.value)}
+            className={cn(
+              'flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40',
+              selected ? 'bg-[#006C49] text-white' : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <t.icon className="h-3.5 w-3.5" aria-hidden />
+            {t.label}
+            {counts ? (
+              <span
+                className={cn(
+                  'min-w-5 rounded-full px-1.5 text-center tabular-nums',
+                  selected ? 'bg-white/20' : 'bg-muted text-muted-foreground'
+                )}
+              >
+                {counts[t.value]}
+              </span>
+            ) : null}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 export function ManagerGradingScreen() {
@@ -117,8 +206,10 @@ export function ManagerGradingScreen() {
   const { data: submissions = [], isLoading: isLoadingSubmissions } = useManagerSubmissions()
   const seesAllGrading = !!user?.role && SEES_ALL_GRADING_ROLES.includes(user.role)
   const [page, setPage] = useState(1)
-  const [filterClass, setFilterClass] = useState<string>('all')
-  const [filterGrading, setFilterGrading] = useState<string>('all')
+  const [tab, setTab] = useState<GradingTab>('class')
+  const [filterDepartment, setFilterDepartment] = useState<string>(ALL)
+  const [filterClass, setFilterClass] = useState<string>(ALL)
+  const [filterGrading, setFilterGrading] = useState<GradingStatusFilter>('all')
   const [showFeedbackModal, setShowFeedbackModal] = useState(false)
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null)
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null)
@@ -147,6 +238,7 @@ export function ManagerGradingScreen() {
 
     for (const c of classes) {
       const teacherName = c.teacher?.name || '—'
+      const team = teamInfo(c)
       const examSchedules =
         c.schedules?.filter(
           (s) => s.isExam || s.location === 'Nộp bài trực tuyến' || s.topic?.includes('Hạn nộp')
@@ -193,6 +285,7 @@ export function ManagerGradingScreen() {
           // Đề chuẩn (ExamPaper) luôn gắn theo schedule cụ thể — lớp không có
           // schedule nào thì chỉ có thể là luồng JSON cũ cấp lớp.
           usesExamPaperSystem: false,
+          ...team,
         })
       } else {
         for (const s of examSchedules) {
@@ -240,6 +333,7 @@ export function ManagerGradingScreen() {
             pending: scheduleSubmissions.filter((sub) => sub.status === 'pending').length,
             drafts: scheduleSubmissions.filter((sub) => sub.status === 'grading').length,
             usesExamPaperSystem: (s.examPaperIds?.length ?? 0) > 0,
+            ...team,
           })
         }
       }
@@ -258,30 +352,21 @@ export function ManagerGradingScreen() {
     return result
   }, [classes, submissions, user?.id, seesAllGrading])
 
-  // Danh sách tên lớp (cho filter)
-  const classNames = useMemo(() => {
-    const names = [...new Set(allRows.map((r) => r.className))].sort()
-    return names
-  }, [allRows])
+  // Lựa chọn cho bộ lọc: phòng ban (lịch thi theo team) và lớp học (bỏ lớp ẩn của lịch thi team)
+  const departments = useMemo(() => departmentOptions(allRows), [allRows])
+  const classChoices = useMemo(() => classOptions(allRows), [allRows])
+  const counts = useMemo(() => tabCounts(allRows), [allRows])
 
-  // Apply filters
-  const filteredRows = useMemo(() => {
-    let rows = allRows
-
-    if (filterClass !== 'all') {
-      rows = rows.filter((r) => r.className === filterClass)
-    }
-
-    if (filterGrading === 'pending') {
-      rows = rows.filter((r) => r.pending > 0)
-    } else if (filterGrading === 'done') {
-      rows = rows.filter((r) => r.total > 0 && r.pending === 0)
-    } else if (filterGrading === 'no_submission') {
-      rows = rows.filter((r) => r.total === 0)
-    }
-
-    return rows
-  }, [allRows, filterClass, filterGrading])
+  const filteredRows = useMemo(
+    () =>
+      filterGradingRows(allRows, {
+        tab,
+        department: filterDepartment,
+        classId: filterClass,
+        grading: filterGrading,
+      }),
+    [allRows, tab, filterDepartment, filterClass, filterGrading]
+  )
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE))
@@ -289,12 +374,27 @@ export function ManagerGradingScreen() {
   const paginatedRows = filteredRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
   // Reset page when filter changes
+  const emptyMessage =
+    counts[tab] === 0
+      ? tab === 'team'
+        ? 'Chưa có lịch thi theo team nào.'
+        : 'Chưa có lịch thi nào của lớp học.'
+      : 'Không có lịch thi nào phù hợp với bộ lọc.'
+
+  const handleTab = (next: GradingTab) => {
+    setTab(next)
+    setPage(1)
+  }
+  const handleFilterDepartment = (val: string) => {
+    setFilterDepartment(val)
+    setPage(1)
+  }
   const handleFilterClass = (val: string) => {
     setFilterClass(val)
     setPage(1)
   }
   const handleFilterGrading = (val: string) => {
-    setFilterGrading(val)
+    setFilterGrading(val as GradingStatusFilter)
     setPage(1)
   }
 
@@ -348,18 +448,32 @@ export function ManagerGradingScreen() {
           </div>
         </div>
 
+        <GradingTabBar active={tab} counts={isLoading ? null : counts} onChange={handleTab} />
+
         {/* Filters */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <CustomSelect
-              value={filterClass}
-              onValueChange={handleFilterClass}
-              options={[
-                { label: 'Tất cả lớp', value: 'all' },
-                ...classNames.map((name) => ({ label: name, value: name })),
-              ]}
-              triggerClassName="border border-slate-500 py-2 w-[150px]"
-            />
+            {tab === 'team' ? (
+              <CustomSelect
+                value={filterDepartment}
+                onValueChange={handleFilterDepartment}
+                options={[
+                  { label: 'Tất cả phòng ban', value: ALL },
+                  ...departments.map((name) => ({ label: name, value: name })),
+                ]}
+                triggerClassName="border border-slate-500 py-2 w-[220px]"
+              />
+            ) : (
+              <CustomSelect
+                value={filterClass}
+                onValueChange={handleFilterClass}
+                options={[
+                  { label: 'Tất cả lớp', value: ALL },
+                  ...classChoices.map((c) => ({ label: c.name, value: c.id })),
+                ]}
+                triggerClassName="border border-slate-500 py-2 w-[220px]"
+              />
+            )}
             <CustomSelect
               value={filterGrading}
               onValueChange={handleFilterGrading}
@@ -384,9 +498,7 @@ export function ManagerGradingScreen() {
               </div>
             ) : paginatedRows.length === 0 ? (
               <div className="rounded-xl border border-primary/15 bg-card px-4 py-10 text-center text-sm text-muted-foreground shadow-[var(--shadow-card)] ring-1 ring-primary/10">
-                {filteredRows.length === 0 && allRows.length > 0
-                  ? 'Không có lịch thi nào phù hợp với bộ lọc.'
-                  : 'Chưa có bài thi nào cần chấm.'}
+                {emptyMessage}
               </div>
             ) : (
               paginatedRows.map((row) => {
@@ -401,7 +513,7 @@ export function ManagerGradingScreen() {
                         {row.topic}
                       </div>
                       <div className="mt-1 text-xs font-medium text-primary">
-                        Lớp: {row.className}
+                        {rowScopeLabel(row)}
                       </div>
                     </div>
                     <p className="text-sm text-foreground">
@@ -486,7 +598,9 @@ export function ManagerGradingScreen() {
             <table className="w-full min-w-[900px] border-collapse text-left text-sm">
               <thead>
                 <tr className="bg-gradient-to-r from-primary/12 via-teal-500/8 to-violet-500/8">
-                  <th className="px-3 py-3 font-semibold text-primary">Kỳ thi / Lớp</th>
+                  <th className="px-3 py-3 font-semibold text-primary">
+                    {tab === 'team' ? 'Kỳ thi / Phòng ban' : 'Kỳ thi / Lớp'}
+                  </th>
                   <th className="px-3 py-3 font-semibold">Giáo viên chấm</th>
                   <th className="px-3 py-3 font-semibold text-center">Thời gian thi</th>
                   <th className="px-3 py-3 font-semibold text-center whitespace-nowrap">
@@ -510,9 +624,7 @@ export function ManagerGradingScreen() {
                       colSpan={6}
                       className="px-4 py-10 text-center text-sm text-muted-foreground"
                     >
-                      {filteredRows.length === 0 && allRows.length > 0
-                        ? 'Không có lịch thi nào phù hợp với bộ lọc.'
-                        : 'Chưa có bài thi nào cần chấm.'}
+                      {emptyMessage}
                     </td>
                   </tr>
                 ) : (
@@ -528,7 +640,7 @@ export function ManagerGradingScreen() {
                             {row.topic}
                           </div>
                           <div className="text-xs font-medium text-primary">
-                            Lớp: {row.className}
+                            {rowScopeLabel(row)}
                           </div>
                         </td>
                         <td className="px-3 py-4 text-foreground">{row.teacherName}</td>
