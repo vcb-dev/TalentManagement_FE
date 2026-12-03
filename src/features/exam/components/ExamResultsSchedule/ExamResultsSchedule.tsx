@@ -13,6 +13,7 @@ import { PaginationCardStepper } from '@/components/ui/pagination'
 import { formatViDate } from '@/lib/date'
 import { CARD_ENTRANCE_HOVER } from '@/lib/cardMotion'
 import { cn } from '@/lib/utils'
+import { formatTotalScore } from '@/features/exam-papers/scoring'
 import type { z } from 'zod'
 import { type examSummaryApiSchema, type examSubmissionApiSchema } from '@/features/exam/schemas'
 
@@ -167,6 +168,8 @@ export function ExamResultsSchedule({
       status: string
       outcome?: string | null
       score?: number | null
+      /** false = đề chấm thang 10 (điểm lưu ×10) — hiện "8,3/10" thay vì "83%". */
+      useCriteriaScale?: boolean
       isSubmission: boolean
     }
 
@@ -182,6 +185,7 @@ export function ExamResultsSchedule({
       status: s.status,
       outcome: s.outcome,
       score: s.totalScore,
+      useCriteriaScale: s.examPaper?.useCriteriaScale,
       isSubmission: s.status !== 'started',
     }))
 
@@ -534,7 +538,10 @@ export function ExamResultsSchedule({
                   <p className="mt-1 text-xs text-muted-foreground">{formatViDate(res.date)}</p>
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <span className="text-sm font-semibold text-foreground">
-                      Điểm: {score != null ? `${score}%` : isDone ? '0%' : '—'}
+                      Điểm:{' '}
+                      {score != null || isDone
+                        ? formatTotalScore(score ?? 0, res.useCriteriaScale)
+                        : '—'}
                     </span>
                     <span className="text-sm font-bold text-primary">
                       KQ: {outcome === 'DAT' ? 'Đạt' : outcome === 'CHO_HOC_LAI' ? 'Thi lại' : '—'}
@@ -664,7 +671,9 @@ export function ExamResultsSchedule({
                           {formatViDate(res.date)}
                         </td>
                         <td className="px-6 py-5 font-bold text-foreground">
-                          {score != null ? `${score}%` : isDone ? '0%' : '—'}
+                          {score != null || isDone
+                            ? formatTotalScore(score ?? 0, res.useCriteriaScale)
+                            : '—'}
                         </td>
                         <td className="px-6 py-5">
                           {res.isSubmission ? (

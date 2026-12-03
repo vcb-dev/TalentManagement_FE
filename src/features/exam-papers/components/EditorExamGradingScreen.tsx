@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { SkeletonSubmissionCardList } from '@/components/ui/skeleton'
 import {
@@ -307,7 +308,16 @@ function SubmissionGradingCard({ submission }: { submission: Submission }) {
 }
 
 type PaperOf<S> = S extends { examPaper?: infer P } ? NonNullable<P> : never
-type PointsGrade = { score?: number; auto?: boolean; note?: string }
+type PointsGrade = { score?: number; auto?: boolean; note?: string; criteria?: string[] }
+
+/**
+ * Điểm thang 10 đã lưu của câu tự luận. Điểm chấm theo tiêu chí % (có `criteria`, hoặc > 10 —
+ * bài chấm nhầm ở màn chấm cũ) không phải thang 10 → coi như chưa chấm để người chấm nhập lại.
+ */
+function storedEssayPoints(g: PointsGrade | undefined): number | null {
+  if (typeof g?.score !== 'number' || Array.isArray(g.criteria)) return null
+  return g.score <= MAX_QUESTION_POINTS ? g.score : null
+}
 
 /**
  * Chấm đề thông thường (đề tắt thang tiêu chí): mỗi câu tối đa 10 điểm + nhận xét riêng
@@ -326,8 +336,8 @@ function PointsGradingCard({
   const [scores, setScores] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {}
     for (const q of questions) {
-      const g = existingGrades[q.id]
-      if (q.type === 'essay' && typeof g?.score === 'number') init[q.id] = formatPoints(g.score)
+      const points = q.type === 'essay' ? storedEssayPoints(existingGrades[q.id]) : null
+      if (points != null) init[q.id] = formatPoints(points)
     }
     return init
   })
@@ -446,10 +456,8 @@ function PointsGradingCard({
           const scoreId = `${submission.id}-${q.id}-score`
           return (
             <div key={q.id} className="rounded-lg border border-border bg-muted/20 p-2.5 text-xs">
-              <p className="font-medium text-foreground">
-                Câu {idx + 1}. {q.stem}
-              </p>
-              <p className="mt-1 whitespace-pre-wrap text-muted-foreground">
+              <QuestionStem stem={q.stem} index={idx} />
+              <p className="mt-2 whitespace-pre-wrap rounded-md bg-card p-2.5 text-sm leading-relaxed text-foreground">
                 {answer || '(chưa trả lời)'}
               </p>
               <div
@@ -541,6 +549,15 @@ function PointsGradingCard({
   )
 }
 
+/** Bộ chấm của bài nộp dùng đề chuẩn — theo cấu hình đề: thang 10 hoặc thang tiêu chí (%). */
+export function PaperGradingCard({ submission }: { submission: Submission }) {
+  return submission.examPaper?.useCriteriaScale === false ? (
+    <PointsGradingCard submission={submission} paper={submission.examPaper} />
+  ) : (
+    <SubmissionGradingCard submission={submission} />
+  )
+}
+
 export function EditorExamGradingScreen({ scheduleId }: { scheduleId: string }) {
   const { data: submissions = [], isLoading } = useManagerSubmissions({ scheduleId })
 
@@ -562,13 +579,9 @@ export function EditorExamGradingScreen({ scheduleId }: { scheduleId: string }) 
         <EmptyState title="Chưa có bài nộp" description="Học viên chưa nộp bài cho lịch thi này." />
       ) : (
         <div className="space-y-3">
-          {submissions.map((s) =>
-            s.examPaper?.useCriteriaScale === false ? (
-              <PointsGradingCard key={s.id} submission={s} paper={s.examPaper} />
-            ) : (
-              <SubmissionGradingCard key={s.id} submission={s} />
-            )
-          )}
+          {submissions.map((s) => (
+            <PaperGradingCard key={s.id} submission={s} />
+          ))}
         </div>
       )}
     </>

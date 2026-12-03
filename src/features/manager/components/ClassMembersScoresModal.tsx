@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { useManagerSubmissions } from '@/features/exam/hooks'
 import { formatTotalScore } from '@/features/exam-papers/scoring'
 import type { examSubmissionApiSchema } from '@/features/exam/schemas'
+import { getSubmissionQuestions, sortAnswerEntries } from '@/features/exam/questionStems'
 import {
   Loader2,
   User,
@@ -225,22 +226,6 @@ function parseSubmissionAnswers(submission: ExamSubmission): Record<string, stri
   return submission.answers as Record<string, string>
 }
 
-function buildQuestionStemMap(submission: ExamSubmission): Record<string, string> {
-  const map: Record<string, string> = {}
-
-  submission.examPaper?.questions?.forEach((q) => {
-    map[q.id] = q.stem
-  })
-  if (Object.keys(map).length > 0) return map
-
-  const bank = submission.learningClass?.examQuestions || submission.schedule?.examQuestions
-  const questions = (bank as { questions?: Array<{ id: string; stem: string }> } | null)?.questions
-  questions?.forEach((q) => {
-    map[q.id] = q.stem
-  })
-  return map
-}
-
 interface SubmissionWorkPanelProps {
   submission: ExamSubmission
 }
@@ -248,10 +233,15 @@ interface SubmissionWorkPanelProps {
 function SubmissionWorkPanel({ submission }: SubmissionWorkPanelProps) {
   const navigate = useNavigate()
   const answersObj = parseSubmissionAnswers(submission)
-  const questionMap = useMemo(() => buildQuestionStemMap(submission), [submission])
+  const questions = useMemo(() => getSubmissionQuestions(submission), [submission])
+  const questionMap = useMemo(
+    () => Object.fromEntries(questions.map((q) => [q.id, q.stem])) as Record<string, string>,
+    [questions]
+  )
   const isFileSubmission = 'fileUrl' in answersObj && Boolean(answersObj.fileUrl)
-  const answeredEntries = Object.entries(answersObj).filter(
-    ([key]) => key !== 'fileUrl' && key !== 'fileName'
+  const answeredEntries = sortAnswerEntries(
+    Object.entries(answersObj).filter(([key]) => key !== 'fileUrl' && key !== 'fileName'),
+    questions
   )
 
   const fileName = answersObj.fileName || 'File bài thi'

@@ -18,6 +18,9 @@ import { ROLE_LABEL_VI } from '@/lib/roleLabels'
 import { useAuthStore } from '@/stores/auth.store'
 import { useGradeSubmission, useManagerSubmissions } from '@/features/exam/hooks'
 import { ESSAY_CRITERIA, type EssayCriteriaWeights } from '@/features/exam-papers/criteria'
+import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
+import { PaperGradingCard } from '@/features/exam-papers/components/EditorExamGradingScreen'
+import { getSubmissionQuestions, sortAnswerEntries } from '@/features/exam/questionStems'
 import { extractCriteriaWeights } from '@/lib/examScheduleTime'
 
 export interface GraderChamThiScreenProps {
@@ -125,11 +128,8 @@ function GraderQuestionItem({
         !isGraded && answer?.trim() && 'bg-red-50/20 border border-red-200'
       )}
     >
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <p className="text-sm font-semibold text-foreground">
-          <span className="mr-1 font-bold text-primary">Câu {idx + 1}:</span>
-          {questionText}
-        </p>
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <QuestionStem stem={questionText} index={idx} className="min-w-0 flex-1" />
         {!isGraded && answer?.trim() && (
           <span className="text-xs font-black text-red-600 animate-pulse uppercase tracking-wider shrink-0">
             ⚠️ Chưa chấm
@@ -236,26 +236,36 @@ export function GraderChamThiScreen({ examId }: GraderChamThiScreenProps) {
   const { data: submissions = [], isLoading } = useManagerSubmissions()
   const submission = useMemo(() => submissions.find((s) => s.id === examId), [submissions, examId])
 
-  // Try to read question bank from localStorage to map question IDs to text
+  // Câu hỏi lấy từ chính bài nộp (đề chuẩn → bank của lịch thi → bank của lớp).
+  const questions = useMemo(
+    () => (submission ? getSubmissionQuestions(submission) : []),
+    [submission]
+  )
+
+  // id câu → nội dung câu hỏi. Bank cũ lưu trong localStorage chỉ còn là dự phòng.
   const questionMap = useMemo<Record<string, string>>(() => {
+    const map: Record<string, string> = {}
     try {
       const raw = localStorage.getItem('manager_exam_question_bank_v1')
-      if (!raw) return {}
-      const parsed = JSON.parse(raw) as Record<
-        string,
-        { title: string; questions: Array<{ id: string; stem: string }> }
-      >
-      const map: Record<string, string> = {}
-      Object.values(parsed).forEach((bank) => {
-        bank.questions?.forEach((q) => {
-          map[q.id] = q.stem
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<
+          string,
+          { title: string; questions: Array<{ id: string; stem: string }> }
+        >
+        Object.values(parsed).forEach((bank) => {
+          bank.questions?.forEach((q) => {
+            map[q.id] = q.stem
+          })
         })
-      })
-      return map
+      }
     } catch {
-      return {}
+      // bỏ qua bank localStorage hỏng
     }
-  }, [])
+    questions.forEach((q) => {
+      map[q.id] = q.stem
+    })
+    return map
+  }, [questions])
 
   const gradeForm = useForm<GradeFormValues>({
     defaultValues: { graderNote: '', grades: {}, totalScore: 0, rubricGrades: {} },
@@ -322,7 +332,7 @@ export function GraderChamThiScreen({ examId }: GraderChamThiScreenProps) {
     return submission.answers as Record<string, string>
   })()
 
-  const answeredEntries = Object.entries(answersObj)
+  const answeredEntries = sortAnswerEntries(Object.entries(answersObj), questions)
 
   const totalQuestionsInExam = useMemo(() => {
     if (!submission) return 0
@@ -439,6 +449,39 @@ export function GraderChamThiScreen({ examId }: GraderChamThiScreenProps) {
         >
           ← Quay lại danh sách
         </Button>
+      </div>
+    )
+  }
+
+  // Bài dùng đề chuẩn (ExamPaper): chấm bằng đúng bộ chấm của đề — thang 10 hoặc thang tiêu chí,
+  // trắc nghiệm tự chấm — giống màn "Chấm chéo bài thi". Màn bên dưới chỉ dành cho bộ câu hỏi cũ.
+  if (submission.examPaper) {
+    return (
+      <div className="-m-5 flex min-h-[calc(100vh-3rem)] flex-col bg-app-canvas text-sm text-foreground md:-m-6 lg:-m-8">
+        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-primary/10 bg-card/50 px-6 py-3 shadow-sm backdrop-blur-sm">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-auto shrink-0 gap-1 px-0 py-0 text-xs font-semibold normal-case tracking-normal text-muted-foreground hover:bg-transparent hover:text-primary"
+            onClick={() => void navigate({ to: '/exam/grader' })}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            DS bài thi
+          </Button>
+          <div className="hidden h-4 w-px shrink-0 bg-border sm:block" />
+          <p className="min-w-0 truncate text-xs text-muted-foreground">
+            Chấm thi: <span className="font-bold text-foreground">{submission.fullName}</span>
+            {submission.schedule?.topic && ` · ${submission.schedule.topic}`}
+          </p>
+          <span className="shrink-0 rounded-md border border-border bg-card px-2 py-0.5 text-xs font-bold text-muted-foreground">
+            Vai trò: {roleLabel}
+          </span>
+        </div>
+        <div className="page-shell">
+          <div className="mx-auto max-w-4xl">
+            <PaperGradingCard submission={submission} />
+          </div>
+        </div>
       </div>
     )
   }

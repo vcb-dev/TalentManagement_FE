@@ -7,6 +7,7 @@ import { cn, getFileViewerUrl } from '@/lib/utils'
 import { useSubmission } from '@/features/exam/hooks'
 import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
 import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
+import { getSubmissionQuestions, sortAnswerEntries } from '@/features/exam/questionStems'
 import { formatPoints, formatTotalScore, MAX_QUESTION_POINTS } from '@/features/exam-papers/scoring'
 import { extractCriteriaWeights } from '@/lib/examScheduleTime'
 
@@ -62,11 +63,11 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
       return map
     }
 
-    // 1. Try from submission's learningClass
-    const bank = submission?.learningClass?.examQuestions || submission?.schedule?.examQuestions
-    if (bank?.questions) {
-      bank.questions.forEach((q: any) => {
-        map[q.id] = { stem: q.stem, options: q.options || [] }
+    // 1. Bank JSON cũ của lịch thi / lớp (có nơi lưu dạng chuỗi JSON)
+    const bankQuestions = submission ? getSubmissionQuestions(submission) : []
+    if (bankQuestions.length > 0) {
+      bankQuestions.forEach((q) => {
+        map[q.id] = { stem: q.stem, options: [] }
       })
       return map
     }
@@ -120,7 +121,11 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
     return submission.answers as Record<string, string>
   })()
 
-  const answeredEntries = Object.entries(answersObj)
+  // jsonb trả key theo thứ tự UUID → sắp lại theo thứ tự câu trong đề
+  const answeredEntries = sortAnswerEntries(
+    Object.entries(answersObj),
+    getSubmissionQuestions(submission)
+  )
   // Đề ExamPaper: hiện đủ các câu theo thứ tự đề (cả câu bỏ trống); bank cũ: chỉ câu đã trả lời
   const paperQuestionList = submission.examPaper?.questions ?? []
   const displayEntries: Array<[string, string]> =
