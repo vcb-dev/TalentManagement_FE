@@ -13,7 +13,7 @@ describe('checklistSubjectInfoItems', () => {
       ['Phòng ban', 'Marketing traffic'],
       ['Nhóm', 'ADS, SALE ONLINE'],
       ['Dự án tham gia', 'ĐVKD 9 - Bangkok, Tây Ban Nha'],
-      ['Trưởng nhóm phụ trách', 'LỆNH NGỌC KHÁNH'],
+      ['Trưởng nhóm quản lý trực tiếp', 'LỆNH NGỌC KHÁNH'],
     ])
   })
 

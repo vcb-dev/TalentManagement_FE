@@ -161,7 +161,7 @@ describe('useChecklistReminderStore — hoãn nhắc checklist khi sang hồ sơ
 describe('loginReminder / loginReminderCopy', () => {
   const checklists = { self: [{ id: 't-1', title: 'A', questionCount: 2 }], leaderEmployeeCount: 0 }
   const missing = [
-    { key: 'teamLeaderUserId', label: 'Trưởng nhóm phụ trách' },
+    { key: 'teamLeaderUserId', label: 'Trưởng nhóm quản lý trực tiếp' },
     { key: 'birthDate', label: 'Ngày sinh' },
   ] as const
 

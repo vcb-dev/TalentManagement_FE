@@ -33,7 +33,7 @@ export function EmployeeChecklistsCard({ employeeId }: { employeeId: string }) {
   return (
     <ProfileCard
       title="Checklist"
-      description="Bản nhân sự tự điền và bản trưởng nhóm phụ trách điền."
+      description="Bản nhân sự tự điền và bản trưởng nhóm quản lý trực tiếp điền."
     >
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -68,7 +68,7 @@ export function EmployeeChecklistsCard({ employeeId }: { employeeId: string }) {
                 </div>
                 {item.template.kind === 'LEADER' && item.responses.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    Trưởng nhóm phụ trách: {personName(data.employee.teamLeader)}
+                    Trưởng nhóm quản lý trực tiếp: {personName(data.employee.teamLeader)}
                   </p>
                 ) : null}
                 <button

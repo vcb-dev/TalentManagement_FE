@@ -50,7 +50,7 @@ function EmployeeChecklists({
     return (
       <div className="space-y-3">
         <p className="text-sm text-danger">
-          Không xem được checklist — bạn không còn là trưởng nhóm phụ trách nhân sự này.
+          Không xem được checklist — bạn không còn là trưởng nhóm quản lý trực tiếp nhân sự này.
         </p>
         <Button type="button" variant="ghost" onClick={onBack}>
           <ArrowLeft className="size-4" aria-hidden />
@@ -113,7 +113,7 @@ function EmployeeChecklists({
   )
 }
 
-/** Trưởng nhóm: nhân sự có "Trưởng nhóm phụ trách" = mình → điền checklist LEADER cho từng người. */
+/** Trưởng nhóm: nhân sự có "Trưởng nhóm quản lý trực tiếp" = mình → điền checklist LEADER cho từng người. */
 export function LeaderChecklistsPanel({
   employeeId,
   templateId,
@@ -155,7 +155,7 @@ export function LeaderChecklistsPanel({
         <EmptyState
           icon={<Users className="size-6" aria-hidden />}
           title="Bạn chưa phụ trách nhân sự nào"
-          description='Nhân sự sẽ hiện ở đây khi HR chọn bạn là "Trưởng nhóm phụ trách" trong hồ sơ của họ.'
+          description='Nhân sự sẽ hiện ở đây khi HR chọn bạn là "Trưởng nhóm quản lý trực tiếp" trong hồ sơ của họ.'
         />
       </div>
     )

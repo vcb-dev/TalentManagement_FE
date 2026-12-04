@@ -34,7 +34,7 @@ describe('missingProfileFields', () => {
     expect(keys(u, 'MEMBER')).toEqual(['phonePrimary', 'attachmentIdBack', 'bankAccountInfo'])
   })
 
-  it('trưởng nhóm phụ trách chỉ bắt buộc với nhân viên / giáo viên', () => {
+  it('trưởng nhóm quản lý trực tiếp chỉ bắt buộc với nhân viên / giáo viên', () => {
     const u = { ...FULL, teamLeaderUserId: null }
     expect(keys(u, 'MEMBER')).toEqual(['teamLeaderUserId'])
     expect(keys(u, 'TEACHER')).toEqual(['teamLeaderUserId'])

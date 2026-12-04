@@ -236,7 +236,7 @@ function renderEditor(field: UserSelfFieldSpec, ctx: FieldCtx): ReactNode {
         control={control}
         name="teamLeaderUserId"
         label={field.label}
-        placeholder="Chọn trưởng nhóm phụ trách"
+        placeholder="Chọn trưởng nhóm quản lý trực tiếp"
       >
         <SelectItem value="__none">Chưa chọn</SelectItem>
         {teamLeaderGroups.map((g) => (
@@ -718,7 +718,7 @@ function MyProfileScreenLoaded({
               { icon: UserCheck, label: 'Trưởng nhóm', value: displayText('teamLeaderUserId') },
               {
                 icon: BriefcaseBusiness,
-                label: 'Quản lý trực tiếp',
+                label: 'Quản lý cấp trên',
                 value: displayText('directManager'),
                 tallOnly: true,
               },

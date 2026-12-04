@@ -166,8 +166,8 @@ export function EmployeeForm({ form, onSubmit, isSubmitting }: EmployeeFormProps
   const { data: directManagersData } = useDirectManagerOptions()
   const managers = useMemo(() => directManagersData?.data ?? [], [directManagersData])
   const directManagerOptions = useMemo(
-    () => buildDirectManagerSelectOptions(managers, '', ''),
-    [managers]
+    () => buildDirectManagerSelectOptions(managers, '', '', positionCatalog),
+    [managers, positionCatalog]
   )
   const { data: jobTitlesData } = useQuery({
     queryKey: ['profile', 'job-titles'],
@@ -376,8 +376,8 @@ export function EmployeeForm({ form, onSubmit, isSubmitting }: EmployeeFormProps
                 <ProfileSelectField
                   control={control}
                   name="directManager"
-                  label="Quản lý trực tiếp"
-                  placeholder="Chọn quản lý trực tiếp"
+                  label="Quản lý cấp trên"
+                  placeholder="Chọn quản lý cấp trên"
                 >
                   <SelectItem value="__none">Chưa chọn</SelectItem>
                   {directManagerOptions.map((o) => (

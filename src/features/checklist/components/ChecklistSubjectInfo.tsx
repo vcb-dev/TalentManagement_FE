@@ -54,7 +54,7 @@ export function checklistSubjectInfoItems(info: ChecklistSubjectInfo): InfoItem[
     { label: 'Phòng ban', icon: Building2, value: info.departmentName },
     { label: 'Nhóm', icon: Users, value: joined(info.teamNames) },
     { label: 'Dự án tham gia', icon: FolderKanban, value: joined(info.projectNames) },
-    { label: 'Trưởng nhóm phụ trách', icon: UserRound, value: info.teamLeaderName },
+    { label: 'Trưởng nhóm quản lý trực tiếp', icon: UserRound, value: info.teamLeaderName },
   ]
 }
 
