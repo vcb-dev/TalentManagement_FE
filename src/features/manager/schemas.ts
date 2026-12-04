@@ -93,6 +93,18 @@ export const managerClassMemberApiSchema = z.object({
   joinedAt: z.string().datetime(),
 })
 
+/** Người chấm của lịch thi (nhiều người) — bài nộp được chia đều ngẫu nhiên cho họ. */
+export const scheduleGraderApiSchema = z.object({
+  userId: z.string().uuid(),
+  name: z.string(),
+  email: z.string(),
+  /** Chỉ có ở GET /manager/classes/all-exams: số bài được chia / đã chấm (bỏ bài đang làm dở). */
+  assignedCount: z.number().int().optional(),
+  gradedCount: z.number().int().optional(),
+})
+
+export type ScheduleGrader = z.infer<typeof scheduleGraderApiSchema>
+
 export const managerClassScheduleApiSchema = z.object({
   id: z.string().uuid(),
   classId: z.string().uuid(),
@@ -107,6 +119,8 @@ export const managerClassScheduleApiSchema = z.object({
   examStatus: z.string().nullable().optional(),
   examQuestions: z.any().nullable().optional(),
   examPaperIds: z.array(z.string().uuid()).optional(),
+  /** Danh sách người chấm (thay `examTeacherUserId` một người); BE cũ không gửi → []. */
+  graders: z.array(scheduleGraderApiSchema).optional().default([]),
   materialRef: z.string().nullable().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -222,6 +236,8 @@ export const examExportScheduleApiSchema = z.object({
           totalScore: z.number().nullable(),
           outcome: z.enum(['DAT', 'BAO_LUU', 'CHO_HOC_LAI', 'CHIA_TAY']).nullable(),
           graderName: z.string().nullable(),
+          /** Người chấm được phân (chia đều ngẫu nhiên); BE cũ không gửi. */
+          assignedGraderName: z.string().nullable().optional(),
           gradedAt: z.string().nullable(),
           graderNote: z.string().nullable(),
           fileName: z.string().nullable(),

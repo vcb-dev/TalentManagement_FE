@@ -8,7 +8,13 @@ import { useSubmission } from '@/features/exam/hooks'
 import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
 import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
 import { getSubmissionQuestions, sortAnswerEntries } from '@/features/exam/questionStems'
-import { formatPoints, formatTotalScore, MAX_QUESTION_POINTS } from '@/features/exam-papers/scoring'
+import { graderDisplay } from '@/features/exam/graderLabel'
+import {
+  examPaperMaxPoints,
+  formatPoints,
+  formatTotalScore,
+  MAX_QUESTION_POINTS,
+} from '@/features/exam-papers/scoring'
 import { extractCriteriaWeights } from '@/lib/examScheduleTime'
 
 const RUBRIC_CRITERIA = [
@@ -132,7 +138,7 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
     paperQuestionList.length > 0
       ? paperQuestionList.map((q) => [q.id, answersObj[q.id] ?? ''])
       : answeredEntries
-  // Đề tắt thang tiêu chí: mỗi câu chấm điểm /10 + nhận xét, điểm tổng thang 10
+  // Đề tắt thang tiêu chí: mỗi câu chấm điểm /10 + nhận xét, điểm bài = tổng điểm các câu
   const pointsMode = submission.examPaper?.useCriteriaScale === false
   const grades =
     (submission.grades as Record<string, { criteria: string[]; score: number; note?: string }>) ||
@@ -145,6 +151,7 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
   )
   const rubricGradesObj = (submission?.grades as any)?.rubric_reading || {}
 
+  const grader = graderDisplay(submission)
   const formattedDate = new Date(submission.createdAt).toLocaleString('vi-VN', {
     day: '2-digit',
     month: '2-digit',
@@ -466,14 +473,17 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                 </div>
                 <div className="my-2 h-px w-full bg-border" />
                 <div className="flex items-center justify-between">
-                  <span className="font-medium text-foreground">Tổng điểm trung bình</span>
+                  <span className="font-medium text-foreground">
+                    {pointsMode ? 'Tổng điểm' : 'Tổng điểm trung bình'}
+                  </span>
                   <span className="text-lg font-bold text-primary">
                     {submission.totalScore != null
                       ? gradingType === 'rubric_reading'
                         ? `${submission.totalScore}đ`
                         : formatTotalScore(
                             submission.totalScore,
-                            submission.examPaper?.useCriteriaScale
+                            submission.examPaper?.useCriteriaScale,
+                            examPaperMaxPoints(submission.examPaper)
                           )
                       : '—'}
                   </span>
@@ -498,6 +508,17 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                         : 'Chờ chấm'}
                   </span>
                 </div>
+                {grader.name ? (
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="shrink-0 text-muted-foreground">Người chấm</span>
+                    <span className="text-right">
+                      <span className="block font-semibold text-foreground">{grader.name}</span>
+                      {grader.note ? (
+                        <span className="block text-xs text-muted-foreground">{grader.note}</span>
+                      ) : null}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

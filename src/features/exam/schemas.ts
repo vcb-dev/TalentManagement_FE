@@ -56,6 +56,11 @@ export const examSubmissionApiSchema = z.object({
   outcome: z.enum(['DAT', 'BAO_LUU', 'CHO_HOC_LAI', 'CHIA_TAY']).nullable().optional(),
   graderNote: z.string().nullable().optional(),
   gradedAt: z.string().nullable().optional(),
+  /** Người chấm được phân (bài chia đều ngẫu nhiên cho các người chấm của lịch thi). */
+  assignedGraderUserId: z.string().nullable().optional(),
+  assignedGraderName: z.string().nullable().optional(),
+  /** Người thực tế lưu điểm (có thể là admin chấm thay). */
+  graderName: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   /** Ngưỡng đạt đang áp cho bài (đề → riêng đợt → chung bài phản tư → 80) — BE tính sẵn. */
@@ -82,8 +87,10 @@ export const examSubmissionApiSchema = z.object({
       id: z.string().uuid(),
       code: z.string(),
       title: z.string(),
-      /** false = đề chấm theo điểm (/10), mỗi câu có điểm + nhận xét (grades[qId].note). */
+      /** false = đề chấm theo điểm: mỗi câu có điểm + nhận xét (grades[qId].note), điểm bài = tổng. */
       useCriteriaScale: z.boolean().optional(),
+      /** Tổng điểm tối đa (GET /exams/my-submissions không kèm câu hỏi nên BE tính sẵn). */
+      maxPoints: z.number().optional(),
       questions: z
         .array(
           z.object({
@@ -109,3 +116,53 @@ export const examSubmissionApiSchema = z.object({
     .nullable()
     .optional(),
 })
+
+/** GET /exams/grader/assigned-export — bài được phân cho người chấm + toàn bộ câu hỏi / câu trả lời. */
+export const graderAssignedExportApiSchema = z.object({
+  graderName: z.string(),
+  exportedAt: z.string(),
+  submissions: z.array(
+    z.object({
+      id: z.string(),
+      scheduleId: z.string().nullable(),
+      examTopic: z.string(),
+      examDateIso: z.string().nullable(),
+      examStartTime: z.string().nullable(),
+      scopeLabel: z.string(),
+      fullName: z.string(),
+      employeeIdentifier: z.string().nullable(),
+      email: z.string().nullable(),
+      teamName: z.string().nullable(),
+      paperCode: z.string().nullable(),
+      paperTitle: z.string().nullable(),
+      useCriteriaScale: z.boolean().nullable(),
+      /** Tổng điểm tối đa của đề (đề chấm theo điểm); null = không gắn đề. */
+      maxPoints: z.number().nullable().optional(),
+      status: z.enum(['started', 'pending', 'grading', 'done']),
+      startedAt: z.string(),
+      submittedAt: z.string(),
+      totalScore: z.number().nullable(),
+      passScore: z.number().nullable(),
+      outcome: z.enum(['DAT', 'BAO_LUU', 'CHO_HOC_LAI', 'CHIA_TAY']).nullable(),
+      gradedAt: z.string().nullable(),
+      graderNote: z.string().nullable(),
+      fileName: z.string().nullable(),
+      fileUrl: z.string().nullable(),
+      questions: z.array(
+        z.object({
+          order: z.number().int(),
+          stem: z.string(),
+          type: z.enum(['mcq', 'essay']),
+          answer: z.string(),
+          score: z.number().nullable(),
+          maxScore: z.number(),
+          isCorrect: z.boolean().nullable(),
+          criteria: z.array(z.string()),
+          note: z.string(),
+        })
+      ),
+    })
+  ),
+})
+
+export type GraderAssignedExport = z.infer<typeof graderAssignedExportApiSchema>

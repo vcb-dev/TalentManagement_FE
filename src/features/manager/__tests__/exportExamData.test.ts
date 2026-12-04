@@ -171,7 +171,7 @@ describe('buildExamExportSheets', () => {
     expect(totals[header.indexOf('Lớp')]).toBe('Tổng 1 kỳ thi')
     expect(totals[header.indexOf('Sĩ số lớp')]).toBe(3)
     expect(totals[header.indexOf('Đã nộp')]).toBe(3)
-    expect(totals[header.indexOf('Điểm TB (%)')]).toBe(65)
+    expect(totals[header.indexOf('Điểm TB')]).toBe(65)
   })
 
   it('để trống Đạt / Chưa đạt khi chưa chấm bài nào', () => {
@@ -190,7 +190,7 @@ describe('buildExamExportSheets', () => {
     expect(col(1, 'Kết quả')).toBe('Chờ học lại')
     expect(col(1, 'File bài làm')).toEqual({ text: 'bai.pdf', hyperlink: 'https://x/bai.pdf' })
     expect(col(2, 'Trạng thái bài')).toBe('Chưa làm bài')
-    expect(col(2, 'Điểm (%)')).toBeNull()
+    expect(col(2, 'Điểm')).toBeNull()
     expect(col(3, 'Còn trong lớp')).toBe('Không')
     expect(col(3, 'Trạng thái bài')).toBe('Chờ chấm')
     expect(rows.every((r) => r.length === header.length)).toBe(true)

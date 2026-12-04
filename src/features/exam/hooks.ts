@@ -110,15 +110,20 @@ export function useWithdrawExam() {
   })
 }
 
+/**
+ * Bài nộp cho màn quản lý / chấm bài. `mine: true` (các màn chấm bài): ở lịch thi mà mình là
+ * người chấm, chỉ lấy bài được phân cho mình — không hiện bài của người chấm khác.
+ */
 export function useManagerSubmissions(
-  filter?: { classId?: string; scheduleId?: string },
+  filter?: { classId?: string; scheduleId?: string; mine?: boolean },
   options?: { enabled?: boolean }
 ) {
   const classId = filter?.classId || ''
   const scheduleId = filter?.scheduleId || ''
+  const mine = filter?.mine ?? false
   return useQuery({
-    queryKey: ['exam_submissions', classId, scheduleId],
-    queryFn: () => examApi.getSubmissions({ classId, scheduleId }),
+    queryKey: ['exam_submissions', classId, scheduleId, mine],
+    queryFn: () => examApi.getSubmissions({ classId, scheduleId, mine }),
     enabled: options?.enabled ?? true,
     staleTime: 2 * 60 * 1000, // 2 minutes
   })

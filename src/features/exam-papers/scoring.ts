@@ -1,39 +1,73 @@
 /**
  * Chấm đề thi theo 2 chế độ (`exam_papers.use_criteria_scale`):
  * - true  — tự luận chấm theo thang 3 tiêu chí (%), trắc nghiệm đúng = 100%; điểm bài = TB %.
- * - false — đề thông thường: mỗi câu tối đa 10 điểm (trắc nghiệm đúng được `points` của câu),
- *           giáo viên chấm điểm + nhận xét từng câu; điểm bài = trung bình cộng điểm các câu.
- *
- * `exam_submissions.total_score` luôn là số nguyên 0–100 để dùng chung ngưỡng đạt (%):
- * đề chấm theo điểm lưu điểm tổng ×10 (8,3/10 ↔ 83).
+ *           `total_score` là % (0–100).
+ * - false — đề thông thường: mỗi câu tự luận tối đa 10 điểm (trắc nghiệm đúng được `points`),
+ *           giáo viên chấm điểm + nhận xét từng câu; điểm bài = TỔNG điểm các câu.
+ *           `total_score` lưu đúng tổng điểm (có thể lẻ, vd 75,5); điểm tối đa = `paperMaxPoints`.
  */
 
 export const MAX_QUESTION_POINTS = 10
 
-/** Điểm thang 10 → "8" | "8,3" (làm tròn 1 chữ số, dấu phẩy thập phân). */
+/** Điểm → "8" | "8,3" | "75,5" (làm tròn 1 chữ số, dấu phẩy thập phân). */
 export function formatPoints(value: number): string {
   const rounded = Math.round(value * 10) / 10
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace('.', ',')
 }
 
-/** Điểm tổng đã lưu (0–100) → nhãn hiển thị: "83%" hoặc "8,3/10". */
+/** Tổng điểm tối đa của đề chấm theo điểm: tự luận 10 điểm / câu, trắc nghiệm theo `points`. */
+export function paperMaxPoints(
+  questions: ReadonlyArray<{ type: string; points?: number | null }> | null | undefined
+): number {
+  return (questions ?? []).reduce(
+    (sum, q) => sum + (q.type === 'essay' ? MAX_QUESTION_POINTS : Math.max(0, q.points ?? 0)),
+    0
+  )
+}
+
+/** Điểm tối đa của đề gắn với bài nộp: BE tính sẵn (`maxPoints`) hoặc tính từ danh sách câu hỏi. */
+export function examPaperMaxPoints(
+  paper:
+    | {
+        maxPoints?: number | null
+        questions?: ReadonlyArray<{ type: string; points?: number | null }> | null
+      }
+    | null
+    | undefined
+): number | null {
+  if (!paper) return null
+  if (paper.maxPoints != null) return paper.maxPoints
+  const max = paperMaxPoints(paper.questions)
+  return max > 0 ? max : null
+}
+
+/**
+ * Điểm tổng đã lưu → nhãn hiển thị: thang tiêu chí "83%"; đề chấm theo điểm "75,5/100"
+ * (mẫu số = điểm tối đa của đề; không biết thì "75,5 điểm").
+ */
 export function formatTotalScore(
   totalScore: number | null | undefined,
-  useCriteriaScale: boolean | null | undefined
+  useCriteriaScale: boolean | null | undefined,
+  maxPoints?: number | null
 ): string {
   if (totalScore == null) return '—'
-  return useCriteriaScale === false ? `${formatPoints(totalScore / 10)}/10` : `${totalScore}%`
+  if (useCriteriaScale === false) {
+    return maxPoints && maxPoints > 0
+      ? `${formatPoints(totalScore)}/${formatPoints(maxPoints)}`
+      : `${formatPoints(totalScore)} điểm`
+  }
+  return `${Math.round(totalScore)}%`
 }
 
-/** Trung bình cộng điểm các câu (thang 10). Đề không có câu nào → 0. */
-export function averagePoints(scores: number[]): number {
-  if (scores.length === 0) return 0
-  return scores.reduce((sum, s) => sum + s, 0) / scores.length
+/** Tổng điểm các câu. */
+export function sumPoints(scores: number[]): number {
+  return scores.reduce((sum, s) => sum + s, 0)
 }
 
-/** Điểm tổng thang 10 → giá trị lưu `total_score` (0–100, số nguyên). */
-export function pointsToStoredScore(points: number): number {
-  return Math.round(Math.min(MAX_QUESTION_POINTS, Math.max(0, points)) * 10)
+/** Tổng điểm → giá trị lưu `total_score`: giới hạn [0, max], làm tròn 1 chữ số thập phân. */
+export function pointsToStoredScore(points: number, maxPoints: number): number {
+  const clamped = Math.min(Math.max(0, maxPoints), Math.max(0, points))
+  return Math.round(clamped * 10) / 10
 }
 
 /**

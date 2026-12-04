@@ -138,6 +138,7 @@ export function GraderClassByQuestionScreen({
   const { data: allSubmissions = [], isLoading: isLoadingSubs } = useManagerSubmissions({
     classId,
     scheduleId,
+    mine: true,
   })
   const { data: allClasses = [], isLoading: isLoadingClasses } = useManagerClasses()
   const gradeMutation = useGradeSubmission()

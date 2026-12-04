@@ -13,7 +13,7 @@ import { PaginationCardStepper } from '@/components/ui/pagination'
 import { formatViDate } from '@/lib/date'
 import { CARD_ENTRANCE_HOVER } from '@/lib/cardMotion'
 import { cn } from '@/lib/utils'
-import { formatTotalScore } from '@/features/exam-papers/scoring'
+import { examPaperMaxPoints, formatTotalScore } from '@/features/exam-papers/scoring'
 import type { z } from 'zod'
 import { type examSummaryApiSchema, type examSubmissionApiSchema } from '@/features/exam/schemas'
 
@@ -168,8 +168,9 @@ export function ExamResultsSchedule({
       status: string
       outcome?: string | null
       score?: number | null
-      /** false = đề chấm thang 10 (điểm lưu ×10) — hiện "8,3/10" thay vì "83%". */
+      /** false = đề chấm theo điểm — hiện "75,5/100" (tổng / điểm tối đa) thay vì "83%". */
       useCriteriaScale?: boolean
+      maxPoints?: number | null
       isSubmission: boolean
     }
 
@@ -186,6 +187,7 @@ export function ExamResultsSchedule({
       outcome: s.outcome,
       score: s.totalScore,
       useCriteriaScale: s.examPaper?.useCriteriaScale,
+      maxPoints: examPaperMaxPoints(s.examPaper),
       isSubmission: s.status !== 'started',
     }))
 
@@ -540,7 +542,7 @@ export function ExamResultsSchedule({
                     <span className="text-sm font-semibold text-foreground">
                       Điểm:{' '}
                       {score != null || isDone
-                        ? formatTotalScore(score ?? 0, res.useCriteriaScale)
+                        ? formatTotalScore(score ?? 0, res.useCriteriaScale, res.maxPoints)
                         : '—'}
                     </span>
                     <span className="text-sm font-bold text-primary">
@@ -672,7 +674,7 @@ export function ExamResultsSchedule({
                         </td>
                         <td className="px-6 py-5 font-bold text-foreground">
                           {score != null || isDone
-                            ? formatTotalScore(score ?? 0, res.useCriteriaScale)
+                            ? formatTotalScore(score ?? 0, res.useCriteriaScale, res.maxPoints)
                             : '—'}
                         </td>
                         <td className="px-6 py-5">

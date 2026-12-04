@@ -1,6 +1,7 @@
-﻿import { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { z } from 'zod'
+import { graderLabel } from '@/features/exam/graderLabel'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   Accordion,
@@ -12,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useManagerSubmissions } from '@/features/exam/hooks'
-import { formatTotalScore } from '@/features/exam-papers/scoring'
+import { examPaperMaxPoints, formatTotalScore } from '@/features/exam-papers/scoring'
 import type { examSubmissionApiSchema } from '@/features/exam/schemas'
 import { getSubmissionQuestions, sortAnswerEntries } from '@/features/exam/questionStems'
 import {
@@ -158,6 +159,14 @@ export function ClassMembersScoresModal({
                                 : 'N/A'}
                             </span>
                           </div>
+                          {graderLabel(sub) !== '—' ? (
+                            <p className="mt-1 truncate text-xs font-medium text-slate-500">
+                              Người chấm:{' '}
+                              <span className="font-semibold text-slate-700">
+                                {graderLabel(sub)}
+                              </span>
+                            </p>
+                          ) : null}
                         </div>
                       </div>
 
@@ -179,7 +188,11 @@ export function ClassMembersScoresModal({
                             )}
                           >
                             {sub.totalScore !== null && sub.totalScore !== undefined
-                              ? formatTotalScore(sub.totalScore, sub.examPaper?.useCriteriaScale)
+                              ? formatTotalScore(
+                                  sub.totalScore,
+                                  sub.examPaper?.useCriteriaScale,
+                                  examPaperMaxPoints(sub.examPaper)
+                                )
                               : 'N/A'}
                           </p>
                         </div>

@@ -24,7 +24,7 @@ import { useMyEnrolledClass } from '@/features/learning-path/hooks'
 import { useAuthStore } from '@/stores/auth.store'
 import { formatDurationVi } from '@/lib/examScheduleTime'
 import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
-import { formatTotalScore } from '@/features/exam-papers/scoring'
+import { formatTotalScore, paperMaxPoints } from '@/features/exam-papers/scoring'
 import { formatWindowPoint } from '@/features/teacher/components/SubmissionWindowFields'
 import { dateIsoInVietnam, timeHmInVietnam } from '@/features/teacher/submissionDeadline'
 
@@ -53,8 +53,10 @@ type QuestionBank = {
   /** Mô tả đề thi — hiện ở đầu bài cho học viên. */
   description?: string | null
   duration?: number
-  /** false = đề chấm theo điểm (/10); undefined = bank JSON cũ, chấm theo %. */
+  /** false = đề chấm theo điểm (điểm bài = tổng các câu); undefined = bank JSON cũ, chấm theo %. */
   useCriteriaScale?: boolean
+  /** Tổng điểm tối đa của đề chấm theo điểm. */
+  maxPoints?: number
   questions: ExamQuestion[]
 }
 type ApiErrorShape = { response?: { data?: { message?: string } } }
@@ -297,6 +299,7 @@ function ExamResultPage() {
       title: paper.title,
       description: paper.description,
       useCriteriaScale: paper.useCriteriaScale ?? true,
+      ...(pointsMode ? { maxPoints: paperMaxPoints(paper.questions) } : {}),
       questions: paper.questions.map((q) => ({
         id: q.id,
         stem: q.stem,
@@ -671,7 +674,11 @@ function ExamResultPage() {
                     Điểm số
                   </p>
                   <p className="mt-2 text-4xl font-black text-primary">
-                    {formatTotalScore(activeSubmission.totalScore, questionBank.useCriteriaScale)}
+                    {formatTotalScore(
+                      activeSubmission.totalScore,
+                      questionBank.useCriteriaScale,
+                      questionBank.maxPoints
+                    )}
                   </p>
                 </div>
                 <div className="flex flex-col items-center justify-center rounded-xl bg-muted/30 p-4 ring-1 ring-black/5">

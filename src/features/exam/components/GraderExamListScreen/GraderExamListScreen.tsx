@@ -89,7 +89,7 @@ export function GraderExamListScreen({ classId }: GraderExamListScreenProps) {
   const [onlyPending, setOnlyPending] = useState(false)
   const [selectedSubForRubric, setSelectedSubForRubric] = useState<SubmissionRow | null>(null)
 
-  const { data: submissions = [], isLoading } = useManagerSubmissions()
+  const { data: submissions = [], isLoading } = useManagerSubmissions({ mine: true })
   const { data: classes = [] } = useManagerClasses()
 
   const currentClass = useMemo(
