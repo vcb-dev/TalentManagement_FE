@@ -112,7 +112,7 @@ export function useWithdrawExam() {
 
 /**
  * Bài nộp cho màn quản lý / chấm bài. `mine: true` (các màn chấm bài): ở lịch thi mà mình là
- * người chấm, chỉ lấy bài được phân cho mình — không hiện bài của người chấm khác.
+ * người chấm, trạng thái / điểm / nhận xét là lượt chấm của chính mình (điểm chung ở `overall`).
  */
 export function useManagerSubmissions(
   filter?: { classId?: string; scheduleId?: string; mine?: boolean },

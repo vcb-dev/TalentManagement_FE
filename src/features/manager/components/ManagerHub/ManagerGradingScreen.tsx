@@ -105,7 +105,7 @@ type FlatRow = {
   className: string
   classId: string
   scheduleId?: string
-  /** Người chấm của lịch thi (nhiều người khi bài được chia đều). */
+  /** Người chấm của lịch thi (nhiều người: mỗi người chấm mọi bài). */
   graderNames: string[]
   status: ManagerClassRow['status']
   dateIso?: string

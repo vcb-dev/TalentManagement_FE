@@ -97,7 +97,10 @@ export const examApi = {
     return res.data as { success: boolean }
   },
 
-  /** `mine`: màn chấm bài — lịch thi mình là người chấm thì chỉ lấy bài được phân cho mình. */
+  /**
+   * `mine`: màn chấm bài — ở lịch thi mình là người chấm, trạng thái / điểm / nhận xét của bài là
+   * lượt chấm của chính mình (điểm chung của bài ở `overall`).
+   */
   getSubmissions: async (params?: { classId?: string; scheduleId?: string; mine?: boolean }) => {
     if (isMockApiEnabled()) {
       return []
@@ -110,7 +113,7 @@ export const examApi = {
     return safeParse(z.array(examSubmissionApiSchema), res.data, 'GET /exams/submissions')
   },
 
-  /** Người chấm: bài được phân cho mình (mọi lịch thi, hoặc 1 lịch) kèm câu hỏi – câu trả lời. */
+  /** Người chấm: mọi bài ở các lịch thi mình chấm (hoặc 1 lịch) kèm câu hỏi – câu trả lời. */
   graderAssignedExport: async (scheduleId?: string) => {
     const res = await apiClient.get<unknown>('/exams/grader/assigned-export', {
       params: scheduleId ? { scheduleId } : {},

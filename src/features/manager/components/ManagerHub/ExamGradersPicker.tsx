@@ -2,23 +2,16 @@ import { EmployeeAvatar } from '@/components/shared/EmployeeAvatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTeacherOptions } from '@/features/manager/hooks'
-import { Loader2, Search, Shuffle, X } from 'lucide-react'
+import { Loader2, Search, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 export type GraderOption = { userId: string; name: string; email: string }
 
 const FIELD_LABEL = 'block text-xs font-semibold text-muted-foreground'
 
-/** Số bài mỗi người khi chia đều `total` bài cho `graders` người, vd. 10 bài / 3 người → "3–4". */
-export function evenShareLabel(total: number, graders: number): string {
-  if (graders <= 0 || total <= 0) return '0'
-  const low = Math.floor(total / graders)
-  return total % graders === 0 ? String(low) : `${low}–${low + 1}`
-}
-
 /**
- * Chọn nhiều người chấm cho một lịch thi. Bài nộp được hệ thống chia đều ngẫu nhiên cho các
- * người này (mỗi bài lưu người được phân); đổi danh sách thì các bài chưa chấm được chia lại.
+ * Chọn nhiều người chấm cho một lịch thi. Mỗi người trong danh sách chấm tất cả bài nộp; điểm
+ * của bài = trung bình các người đã chấm xong. Người ngoài danh sách chỉ xem, không chấm.
  */
 export function ExamGradersPicker({
   value,
@@ -28,7 +21,7 @@ export function ExamGradersPicker({
 }: {
   value: GraderOption[]
   onChange: (next: GraderOption[]) => void
-  /** Số bài đã nộp của lịch (khi sửa) — để báo trước mỗi người khoảng bao nhiêu bài. */
+  /** Số bài đã nộp của lịch (khi sửa) — mỗi người chấm sẽ chấm cả số bài này. */
   submittedCount?: number
   inputId?: string
 }) {
@@ -133,12 +126,12 @@ export function ExamGradersPicker({
       </div>
 
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-        <Shuffle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <Users className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <span>
-          Bài nộp được chia đều ngẫu nhiên cho các người chấm; mỗi người chỉ thấy và chấm bài được
-          phân cho mình.
+          Mỗi người chấm chấm tất cả bài nộp; điểm của bài là trung bình các người đã chấm xong.
+          Người ngoài danh sách chỉ xem, không chấm.
           {submittedCount > 0 && value.length > 0
-            ? ` Hiện có ${submittedCount} bài đã nộp → khoảng ${evenShareLabel(submittedCount, value.length)} bài/người (bài đã chấm giữ nguyên người chấm).`
+            ? ` Hiện có ${submittedCount} bài đã nộp — mỗi người chấm cả ${submittedCount} bài.`
             : ''}
         </span>
       </p>

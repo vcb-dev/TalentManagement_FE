@@ -37,7 +37,7 @@ export type TeamExamInput = {
   endTime: string
   topic: string
   examTeacherUserId?: string | null
-  /** Danh sách người chấm — bài nộp được chia đều ngẫu nhiên cho họ. */
+  /** Danh sách người chấm — mỗi người chấm mọi bài, điểm bài = trung bình các lượt đã chấm. */
   graderUserIds?: string[]
   examStatus?: string | null
   examPaperIds?: string[]
@@ -402,7 +402,7 @@ export const managerApi = {
       location?: string | null
       isExam?: boolean
       examTeacherUserId?: string | null
-      /** Danh sách người chấm — bài nộp được chia đều ngẫu nhiên cho họ. */
+      /** Danh sách người chấm — mỗi người chấm mọi bài, điểm bài = trung bình các lượt đã chấm. */
       graderUserIds?: string[]
       examStatus?: string | null
       examPaperIds?: string[]
@@ -431,7 +431,7 @@ export const managerApi = {
       location?: string | null
       isExam?: boolean
       examTeacherUserId?: string | null
-      /** Danh sách người chấm — bài nộp được chia đều ngẫu nhiên cho họ. */
+      /** Danh sách người chấm — mỗi người chấm mọi bài, điểm bài = trung bình các lượt đã chấm. */
       graderUserIds?: string[]
       examStatus?: string | null
       examPaperIds?: string[]

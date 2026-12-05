@@ -589,7 +589,7 @@ export function ManagerExamScheduleScreen() {
 
   const { reset: resetExamForm } = examForm
 
-  /** Người chấm của lịch thi (nhiều người) — bài nộp được chia đều ngẫu nhiên cho họ. */
+  /** Người chấm của lịch thi (nhiều người) — mỗi người chấm mọi bài, điểm = trung bình. */
   const [graders, setGraders] = useState<GraderOption[]>([])
 
   const classGroups = useMemo(() => {
@@ -729,7 +729,7 @@ export function ManagerExamScheduleScreen() {
       endDateIso: examWindowDraft.closeDate,
       topic: topic || 'Kỳ thi năng lực',
       isExam: true,
-      // Người đầu tiên giữ ở examTeacherUserId cho các màn cũ; bài được chia theo graderUserIds.
+      // Người đầu tiên giữ ở examTeacherUserId cho các màn cũ; mọi người trong graderUserIds chấm mọi bài.
       examTeacherUserId: finalGraders[0]?.userId ?? null,
       graderUserIds: finalGraders.map((g) => g.userId),
       examStatus: 'open',
