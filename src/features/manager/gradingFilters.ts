@@ -12,6 +12,8 @@ export type GradingFilterRow = {
   departments: string[]
   total: number
   pending: number
+  /** Lịch người đang xem được giao chấm (có tên trong danh sách người chấm / giáo viên lớp). */
+  isMine?: boolean
 }
 
 export type GradingStatusFilter = 'all' | 'pending' | 'done' | 'no_submission'
@@ -38,6 +40,24 @@ const isRowInTab = (row: GradingFilterRow, tab: GradingTab) => row.isTeamExam ==
 export function tabCounts(rows: GradingFilterRow[]): Record<GradingTab, number> {
   const team = rows.filter((r) => r.isTeamExam).length
   return { class: rows.length - team, team }
+}
+
+/**
+ * "Chỉ lịch tôi chấm" — chỉ có ý nghĩa với người thấy mọi lịch (BOD/HR/MANAGER) và đang được giao
+ * chấm ít nhất một lịch; những người khác vốn chỉ thấy lịch của mình.
+ */
+export function canFilterMyRows(seesAllGrading: boolean, rows: GradingFilterRow[]): boolean {
+  return seesAllGrading && rows.some((r) => r.isMine)
+}
+
+/** Giữ lại lịch mình được giao chấm khi bật "Chỉ lịch tôi chấm". */
+export function scopeToMyRows<T extends GradingFilterRow>(rows: T[], mineOnly: boolean): T[] {
+  return mineOnly ? rows.filter((r) => r.isMine) : rows
+}
+
+/** Tab mở sẵn: "Lớp học", trừ khi tab này trống mà tab "Team theo phòng ban" có lịch. */
+export function defaultGradingTab(counts: Record<GradingTab, number>): GradingTab {
+  return counts.class === 0 && counts.team > 0 ? 'team' : 'class'
 }
 
 /** Phòng ban có ít nhất một lịch thi theo team. */

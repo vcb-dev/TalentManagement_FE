@@ -7,13 +7,17 @@ import { useManagerClasses } from '@/features/manager/hooks'
 import { TEAM_EXAM_CLASS_KIND, type managerClassApiSchema } from '@/features/manager/schemas'
 import {
   ALL,
+  canFilterMyRows,
   classOptions,
+  defaultGradingTab,
   departmentOptions,
   filterGradingRows,
+  scopeToMyRows,
   tabCounts,
   type GradingStatusFilter,
   type GradingTab,
 } from '@/features/manager/gradingFilters'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   dateIsoInVietnam,
   explicitSubmissionDeadlineIso,
@@ -125,6 +129,8 @@ type FlatRow = {
   departments: string[]
   /** Tên các team được giao (lịch thi theo team). */
   teamNames: string[]
+  /** Người đang xem được giao chấm lịch này (trong danh sách người chấm / giáo viên lớp). */
+  isMine: boolean
 }
 
 /** Thông tin team/phòng ban của lớp — dùng cho lọc theo phòng ban. */
@@ -255,7 +261,10 @@ export function ManagerGradingScreen() {
   })
   const seesAllGrading = !!user?.role && SEES_ALL_GRADING_ROLES.includes(user.role)
   const [page, setPage] = useState(1)
-  const [tab, setTab] = useState<GradingTab>('class')
+  /** null = chưa chọn tab → mở tab có lịch (xem `defaultGradingTab`). */
+  const [tabChoice, setTabChoice] = useState<GradingTab | null>(null)
+  /** null = chưa chọn → bật sẵn "Chỉ lịch tôi chấm" khi được giao chấm. */
+  const [mineOnlyChoice, setMineOnlyChoice] = useState<boolean | null>(null)
   const [filterDepartment, setFilterDepartment] = useState<string>(ALL)
   const [filterClass, setFilterClass] = useState<string>(ALL)
   const [filterGrading, setFilterGrading] = useState<GradingStatusFilter>('all')
@@ -277,16 +286,18 @@ export function ManagerGradingScreen() {
     (s) => !!user?.id && s.graderUserIds.includes(user.id) && s.status !== 'started'
   ).length
 
-  // Total pending across all submissions
-  const totalPending = submissions.filter((s) => s.status === 'pending').length
-  const totalDone = submissions.filter((s) => s.status === 'done').length
-
   // Flatten classes + schedules into rows
   const allRows: FlatRow[] = useMemo(() => {
     const result: FlatRow[] = []
 
     type ClassSchedule = NonNullable<ManagerClassRow['schedules']>[number]
     const isClassTeacher = (c: ManagerClassRow) => c.teacher?.userId === user?.id
+    // Được giao chấm: có tên trong danh sách người chấm (lịch cũ chưa có danh sách: người chấm duy
+    // nhất) hoặc là giáo viên lớp.
+    const isAssignedSchedule = (c: ManagerClassRow, s: ClassSchedule) =>
+      isClassTeacher(c) ||
+      s.graders.some((g) => g.userId === user?.id) ||
+      (s.graders.length === 0 && s.examTeacherUserId === user?.id)
     const canGradeSchedule = (c: ManagerClassRow, s: ClassSchedule) =>
       seesAllGrading ||
       isClassTeacher(c) ||
@@ -343,6 +354,7 @@ export function ManagerGradingScreen() {
           // schedule nào thì chỉ có thể là luồng JSON cũ cấp lớp.
           usesExamPaperSystem: false,
           ...team,
+          isMine: isClassTeacher(c),
         })
       } else {
         for (const s of examSchedules) {
@@ -397,6 +409,7 @@ export function ManagerGradingScreen() {
             drafts: scheduleSubmissions.filter((sub) => sub.status === 'grading').length,
             usesExamPaperSystem: (s.examPaperIds?.length ?? 0) > 0,
             ...team,
+            isMine: isAssignedSchedule(c, s),
           })
         }
       }
@@ -415,20 +428,45 @@ export function ManagerGradingScreen() {
     return result
   }, [classes, submissions, user?.id, seesAllGrading])
 
+  // BOD/HR/MANAGER thấy mọi lịch — "Chỉ lịch tôi chấm" (bật sẵn) để chỉ còn lịch mình được giao.
+  const showMineToggle = canFilterMyRows(seesAllGrading, allRows)
+  const mineOnly = showMineToggle && (mineOnlyChoice ?? true)
+  const scopedRows = useMemo(() => scopeToMyRows(allRows, mineOnly), [allRows, mineOnly])
+
+  // Thống kê theo đúng các lịch đang hiện (khi bật "Chỉ lịch tôi chấm": bài của lịch mình chấm).
+  const scopedSubmissions = useMemo(() => {
+    if (!mineOnly) return submissions
+    const scheduleIds = new Set(
+      scopedRows.flatMap((r) => (r.scheduleId ? [r.scheduleId.toLowerCase()] : []))
+    )
+    // Dòng cấp lớp (lớp chưa có lịch thi) đếm mọi bài của lớp — như cột tiến độ của dòng đó.
+    const classIds = new Set(
+      scopedRows.filter((r) => !r.scheduleId).map((r) => r.classId.toLowerCase())
+    )
+    return submissions.filter(
+      (s) =>
+        (!!s.scheduleId && scheduleIds.has(s.scheduleId.toLowerCase())) ||
+        (!!s.classId && classIds.has(s.classId.toLowerCase()))
+    )
+  }, [mineOnly, scopedRows, submissions])
+  const totalPending = scopedSubmissions.filter((s) => s.status === 'pending').length
+  const totalDone = scopedSubmissions.filter((s) => s.status === 'done').length
+
   // Lựa chọn cho bộ lọc: phòng ban (lịch thi theo team) và lớp học (bỏ lớp ẩn của lịch thi team)
-  const departments = useMemo(() => departmentOptions(allRows), [allRows])
-  const classChoices = useMemo(() => classOptions(allRows), [allRows])
-  const counts = useMemo(() => tabCounts(allRows), [allRows])
+  const departments = useMemo(() => departmentOptions(scopedRows), [scopedRows])
+  const classChoices = useMemo(() => classOptions(scopedRows), [scopedRows])
+  const counts = useMemo(() => tabCounts(scopedRows), [scopedRows])
+  const tab = tabChoice ?? defaultGradingTab(counts)
 
   const filteredRows = useMemo(
     () =>
-      filterGradingRows(allRows, {
+      filterGradingRows(scopedRows, {
         tab,
         department: filterDepartment,
         classId: filterClass,
         grading: filterGrading,
       }),
-    [allRows, tab, filterDepartment, filterClass, filterGrading]
+    [scopedRows, tab, filterDepartment, filterClass, filterGrading]
   )
 
   // Pagination
@@ -439,13 +477,24 @@ export function ManagerGradingScreen() {
   // Reset page when filter changes
   const emptyMessage =
     counts[tab] === 0
-      ? tab === 'team'
-        ? 'Chưa có lịch thi theo team nào.'
-        : 'Chưa có lịch thi nào của lớp học.'
+      ? mineOnly
+        ? 'Bạn chưa được giao chấm lịch thi nào ở mục này.'
+        : tab === 'team'
+          ? 'Chưa có lịch thi theo team nào.'
+          : 'Chưa có lịch thi nào của lớp học.'
       : 'Không có lịch thi nào phù hợp với bộ lọc.'
 
   const handleTab = (next: GradingTab) => {
-    setTab(next)
+    setTabChoice(next)
+    setPage(1)
+  }
+  const handleMineOnly = (checked: boolean) => {
+    setMineOnlyChoice(checked)
+    // Giữ tab đang xem (tab mặc định tính theo số lịch sẽ đổi khi bật/tắt).
+    setTabChoice(tab)
+    // Phòng ban / lớp đang chọn có thể không còn trong danh sách mới.
+    setFilterDepartment(ALL)
+    setFilterClass(ALL)
     setPage(1)
   }
   const handleFilterDepartment = (val: string) => {
@@ -499,7 +548,7 @@ export function ManagerGradingScreen() {
               Tổng bài đã nộp
             </p>
             <p className="mt-1 text-3xl font-bold text-foreground">
-              {isLoadingSubmissions ? '—' : submissions.length}
+              {isLoadingSubmissions ? '—' : scopedSubmissions.length}
             </p>
           </div>
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 shadow-sm">
@@ -555,6 +604,16 @@ export function ManagerGradingScreen() {
               ]}
               triggerClassName="border border-slate-500 py-2 w-[120px]"
             />
+            {showMineToggle ? (
+              <label className="relative flex cursor-pointer items-center gap-2 rounded-lg border border-[#006C49]/30 bg-[#006C49]/5 px-3 py-2 text-sm font-semibold text-[#006C49]">
+                <Checkbox
+                  checked={mineOnly}
+                  onCheckedChange={(v) => handleMineOnly(v === true)}
+                  className="border-[#006C49] data-[state=checked]:bg-[#006C49] data-[state=checked]:text-white"
+                />
+                Chỉ lịch tôi chấm
+              </label>
+            ) : null}
           </div>
           <span className="text-sm text-primary font-bold">{filteredRows.length} lịch thi</span>
         </div>
@@ -767,7 +826,8 @@ export function ManagerGradingScreen() {
           {/* Show unlinked submissions if any */}
           {(() => {
             const unlinked = submissions.filter((s) => s.classId == null)
-            if (unlinked.length === 0) return null
+            // Bài không thuộc lớp nào thì không thuộc lịch mình chấm → ẩn khi "Chỉ lịch tôi chấm".
+            if (mineOnly || unlinked.length === 0) return null
             return (
               <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
                 <span className="font-bold text-amber-800">
