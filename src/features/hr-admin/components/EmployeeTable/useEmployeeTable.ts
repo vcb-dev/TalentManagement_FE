@@ -14,7 +14,7 @@ export function useEmployeeTable(initial?: Partial<EmployeeFilters>) {
     () => ({
       page: initial?.page ?? defaultFilters.page,
       pageSize: initial?.pageSize ?? defaultFilters.pageSize,
-      role: initial?.role,
+      positionIds: initial?.positionIds,
       status: initial?.status,
       teamId: initial?.teamId,
       startDay: initial?.startDay,
@@ -30,7 +30,7 @@ export function useEmployeeTable(initial?: Partial<EmployeeFilters>) {
     [
       initial?.page,
       initial?.pageSize,
-      initial?.role,
+      initial?.positionIds,
       initial?.status,
       initial?.teamId,
       initial?.startDay,

@@ -4,7 +4,7 @@ export type ProfileMissingField = { key: MeUserDisplayKey; label: string }
 
 /** Mục nhân sự tự điền được mà HR cần có — thiếu thì nhắc sau khi đăng nhập. */
 const REQUIRED_PROFILE_FIELDS: ProfileMissingField[] = [
-  { key: 'teamLeaderUserId', label: 'Trưởng nhóm phụ trách' },
+  { key: 'teamLeaderUserId', label: 'Trưởng nhóm quản lý trực tiếp' },
   { key: 'phonePrimary', label: 'Điện thoại' },
   { key: 'birthDate', label: 'Ngày sinh' },
   { key: 'identityNumber', label: 'Số CCCD' },
@@ -16,7 +16,7 @@ const REQUIRED_PROFILE_FIELDS: ProfileMissingField[] = [
 ]
 
 /**
- * Chỉ nhân viên / giáo viên mới có trưởng nhóm phụ trách — trưởng nhóm, quản lý, BOD, HR không bắt
+ * Chỉ nhân viên / giáo viên mới có trưởng nhóm quản lý trực tiếp — trưởng nhóm, quản lý, BOD, HR không bắt
  * buộc (không có ai phù hợp để chọn thì sẽ bị nhắc mãi).
  */
 export function roleNeedsTeamLeader(role: string | null | undefined): boolean {

@@ -97,7 +97,7 @@ export type ChecklistSubjectInfo = {
   teamNames: string[]
   /** Dự án đang tham gia. */
   projectNames: string[]
-  /** "Trưởng nhóm phụ trách". */
+  /** "Trưởng nhóm quản lý trực tiếp". */
   teamLeaderName: string | null
 }
 

@@ -9,13 +9,12 @@ import { employeeApi, type EmployeeEntity } from '@/features/hr-admin/api'
 import { EmployeeTable } from '@/features/hr-admin/components/EmployeeTable'
 import { useEmployeeTable } from '@/features/hr-admin/components/EmployeeTable/useEmployeeTable'
 import { useEmployeeCardColors } from '@/features/hr-admin/employeeCardHooks'
+import { useEmployeePositions } from '@/features/hr-admin/employeePositionHooks'
 import { useProjects } from '@/features/hr-admin/projectHooks'
 import type { EmployeeFilters } from '@/features/hr-admin/types'
 import { useHrOrgSelectOptions } from '@/features/hr-admin/useHrOrgTree'
 import { usePermission } from '@/hooks/usePermission'
-import { ROLE_LABEL_VI } from '@/lib/roleLabels'
 import { cn } from '@/lib/utils'
-import type { Role } from '@/types/auth'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { format } from 'date-fns'
 import { Download, Layers, Loader2, Search, UserCheck, UserMinus, Users } from 'lucide-react'
@@ -33,13 +32,8 @@ import { downloadEmployeesExcel } from './exportEmployeesExcel'
 
 const hrAdminListRoute = getRouteApi('/_protected/hr-admin/')
 
-/** Thứ tự tab — khớp query `role` trên GET /employees (BE: parseAppRoleParam). */
-const HR_DIRECTORY_ROLE_TAB_ORDER: Role[] = ['BOD', 'HR', 'MANAGER', 'LEADER', 'MEMBER', 'TEACHER']
-
-const HR_ROLE_TABS: { value: 'all' | Role; label: string }[] = [
-  { value: 'all', label: 'Tất cả' },
-  ...HR_DIRECTORY_ROLE_TAB_ORDER.map((r) => ({ value: r, label: ROLE_LABEL_VI[r] })),
-]
+/** Tab "Tất cả" — không gửi `positionId`. */
+const ALL_POSITIONS_TAB = 'all'
 
 /** Dưới breakpoint `sm` (640px): 10 nhân viên / trang + lưới 2 cột. */
 function useHrDirectoryMobileLayout() {
@@ -77,6 +71,18 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
   )
   const { data: cardColors = [] } = useEmployeeCardColors()
   const { data: projects = [] } = useProjects()
+  const { data: positionCatalog = [] } = useEmployeePositions()
+  /** Tab lọc nhanh theo chức vụ (danh mục `employee_positions`, bỏ chức vụ đã ẩn). */
+  const positionTabs = useMemo(
+    () => [
+      { value: ALL_POSITIONS_TAB, label: 'Tất cả' },
+      ...[...positionCatalog]
+        .filter((p) => p.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'vi'))
+        .map((p) => ({ value: p.id, label: p.name })),
+    ],
+    [positionCatalog]
+  )
   const [isExporting, setIsExporting] = useState(false)
   const canCreate = canId('hr.employees.create')
   const canEdit = canId('hr.employees.edit')
@@ -194,17 +200,17 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
     })
   }, [filters.page, isFetching, isPageResolved, navigate, targetPageSize, totalPages])
 
-  const applyRoleTab = (tab: 'all' | Role) => {
+  const applyPositionTab = (tab: string) => {
     setSelectedId(null)
     void navigate({
       to: '/hr-admin',
       search: (prev) => {
         const base = { ...prev, page: 1, pageSize: targetPageSize }
-        if (tab === 'all') {
-          const { role: _r, ...rest } = base
+        if (tab === ALL_POSITIONS_TAB) {
+          const { positionId: _p, ...rest } = base
           return rest
         }
-        return { ...base, role: tab }
+        return { ...base, positionId: tab }
       },
     })
   }
@@ -378,13 +384,13 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
           <div
             className="flex shrink-0 flex-wrap items-center gap-1 rounded-xl border border-border/80 bg-card/90 p-1 shadow-sm ring-1 ring-border/60 backdrop-blur-sm"
             role="tablist"
-            aria-label="Lọc theo vai trò nhân sự"
+            aria-label="Lọc theo chức vụ"
           >
-            {HR_ROLE_TABS.map((tab) => {
+            {positionTabs.map((tab) => {
               const selected =
-                tab.value === 'all'
-                  ? routeSearch.role === undefined
-                  : routeSearch.role === tab.value
+                tab.value === ALL_POSITIONS_TAB
+                  ? routeSearch.positionId === undefined
+                  : routeSearch.positionId === tab.value
               return (
                 <Button
                   key={tab.value}
@@ -397,7 +403,7 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
                     'rounded-lg px-2.5 py-2 text-xs font-semibold sm:px-3 sm:text-sm',
                     !selected && 'text-muted-foreground'
                   )}
-                  onClick={() => applyRoleTab(tab.value)}
+                  onClick={() => applyPositionTab(tab.value)}
                 >
                   {tab.label}
                 </Button>

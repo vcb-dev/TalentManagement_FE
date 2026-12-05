@@ -74,7 +74,7 @@ export interface MeUserSelf {
   policyAcknowledgement: string | null
   /** Id user có vai trò LEADER — HR và chính nhân sự đều sửa được. */
   teamLeaderUserId: string | null
-  /** BE kèm theo để hiển thị tên trưởng nhóm phụ trách. */
+  /** BE kèm theo để hiển thị tên trưởng nhóm quản lý trực tiếp. */
   teamLeader?: TeamLeaderSummary | null
   facebookUrl: string | null
   socialNickname: string | null

@@ -43,7 +43,7 @@ const TAB_META: Record<ChecklistTab, { label: string; icon: LucideIcon; descript
     label: 'Nhân sự tôi phụ trách',
     icon: Users,
     description:
-      'Checklist bạn điền cho nhân sự mình là trưởng nhóm phụ trách — nhân sự không thấy bản này.',
+      'Checklist bạn điền cho nhân sự mình là trưởng nhóm quản lý trực tiếp — nhân sự không thấy bản này.',
   },
   overview: {
     label: 'Tổng quan',
@@ -113,7 +113,7 @@ export function ChecklistsScreen({
 
   const tabs: ChecklistTab[] = []
   if (isStaff) tabs.push('mine')
-  // Người đã thôi vai trò LEADER nhưng HR chưa đổi "Trưởng nhóm phụ trách" vẫn thấy tab.
+  // Người đã thôi vai trò LEADER nhưng HR chưa đổi "Trưởng nhóm quản lý trực tiếp" vẫn thấy tab.
   if (isStaff && (user?.role === 'LEADER' || (leaderRows?.length ?? 0) > 0)) tabs.push('leader')
   if (canId('checklist.manage')) tabs.push('overview', 'templates')
 

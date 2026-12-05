@@ -6,7 +6,11 @@ import { requireEmployeeDirectoryAccess } from '@/features/hr-admin/requireHrAdm
 const hrAdminSearchSchema = z.object({
   page: z.coerce.number().int().positive().optional().default(1),
   pageSize: z.coerce.number().int().min(10).max(100).optional().default(15),
-  role: z.enum(['MEMBER', 'LEADER', 'MANAGER', 'HR', 'TEACHER', 'BOD']).optional(),
+  /** Tab lọc nhanh theo chức vụ: UUID `employee_positions` hoặc `none` = chưa có chức vụ. */
+  positionId: z
+    .union([z.literal('none'), z.string().uuid()])
+    .optional()
+    .catch(undefined),
   /** Không có → mặc định "Đang làm việc". */
   status: z.enum(['all', 'active', 'inactive', 'probation', 'reserved', 'transferred']).optional(),
   mode: z.enum(['view', 'edit']).optional(),
@@ -50,7 +54,7 @@ function HrAdminIndexPage() {
       initialFilters={{
         page: search.page,
         pageSize: search.pageSize,
-        role: search.role,
+        positionIds: search.positionId,
         status: search.status === 'all' ? undefined : (search.status ?? 'active'),
         teamId: search.teamId,
         startDay: search.startDay,

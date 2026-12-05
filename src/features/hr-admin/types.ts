@@ -26,6 +26,8 @@ export interface EmployeeFilters {
   cardColorId?: string
   /** UUID dự án đang tham gia hoặc `'none'` = không tham gia dự án nào. */
   projectId?: string
+  /** Chức vụ: UUID `employee_positions` cách nhau dấu phẩy, `'none'` = chưa có chức vụ. */
+  positionIds?: string
 }
 
 export type EditEmployeeBody = Partial<Record<EmployeePatchKey, string | null>> & {

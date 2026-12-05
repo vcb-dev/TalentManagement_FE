@@ -69,7 +69,7 @@ export const profileApi = {
     return res.data
   },
 
-  /** Trưởng nhóm đang làm việc — dropdown "Trưởng nhóm phụ trách" (mọi nhân sự gọi được). */
+  /** Trưởng nhóm đang làm việc — dropdown "Trưởng nhóm quản lý trực tiếp" (mọi nhân sự gọi được). */
   getTeamLeaderOptions: async (): Promise<TeamLeaderOption[]> => {
     if (isMockApiEnabled()) return []
     const res = await apiClient.get<TeamLeaderOption[]>('/me/team-leader-options')

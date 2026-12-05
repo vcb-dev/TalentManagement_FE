@@ -183,7 +183,7 @@ export function ChecklistResponsesView({
             <TableRow>
               <TableHead>Nhân sự</TableHead>
               <TableHead>Team</TableHead>
-              {isLeaderKind ? <TableHead>Trưởng nhóm phụ trách</TableHead> : null}
+              {isLeaderKind ? <TableHead>Trưởng nhóm quản lý trực tiếp</TableHead> : null}
               <TableHead>Câu trả lời</TableHead>
             </TableRow>
           </TableHeader>

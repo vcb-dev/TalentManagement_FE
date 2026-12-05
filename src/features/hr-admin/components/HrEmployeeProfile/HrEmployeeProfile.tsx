@@ -389,6 +389,11 @@ type EditorCtx = {
 }
 
 const controlClass = cn(fieldControlClass, inputEditable)
+/** Select người (tên + chức vụ): giữ 1 dòng, cắt "…" khi hẹp. */
+const personSelectClass = cn(
+  controlClass,
+  'gap-2 [&>span]:min-w-0 [&>span]:truncate [&>span]:text-left'
+)
 
 function renderEditor(field: UserSelfFieldSpec, ctx: EditorCtx) {
   const {
@@ -418,8 +423,8 @@ function renderEditor(field: UserSelfFieldSpec, ctx: EditorCtx) {
         {...common}
         control={control}
         name="directManager"
-        placeholder="Chọn quản lý trực tiếp"
-        triggerClassName={controlClass}
+        placeholder="Chọn quản lý cấp trên"
+        triggerClassName={personSelectClass}
         customLabel={<FieldLabel>{field.label}</FieldLabel>}
       >
         <SelectItem value="__none">Chưa chọn</SelectItem>
@@ -438,8 +443,8 @@ function renderEditor(field: UserSelfFieldSpec, ctx: EditorCtx) {
         {...common}
         control={control}
         name="teamLeaderUserId"
-        placeholder="Chọn trưởng nhóm phụ trách"
-        triggerClassName={controlClass}
+        placeholder="Chọn trưởng nhóm quản lý trực tiếp"
+        triggerClassName={personSelectClass}
         customLabel={<FieldLabel>{field.label}</FieldLabel>}
       >
         <SelectItem value={TEAM_LEADER_NONE}>Chưa chọn</SelectItem>
@@ -671,8 +676,14 @@ export function HrEmployeeProfile({ employee, initialTab = 'overview' }: HrEmplo
   const { data: directManagersData } = useDirectManagerOptions()
   const managers = useMemo(() => directManagersData?.data ?? [], [directManagersData])
   const directManagerOptions = useMemo(
-    () => buildDirectManagerSelectOptions(managers, employee.id, employee.directManager),
-    [managers, employee.id, employee.directManager]
+    () =>
+      buildDirectManagerSelectOptions(
+        managers,
+        employee.id,
+        employee.directManager,
+        positionCatalog
+      ),
+    [managers, employee.id, employee.directManager, positionCatalog]
   )
   const { data: teamLeadersData } = useTeamLeaderOptions()
   const teamLeaderGroups = useMemo(
@@ -1085,7 +1096,7 @@ export function HrEmployeeProfile({ employee, initialTab = 'overview' }: HrEmplo
         { icon: UserCheck, label: 'Trưởng nhóm', value: displayText('teamLeaderUserId') },
         {
           icon: BriefcaseBusiness,
-          label: 'Quản lý trực tiếp',
+          label: 'Quản lý cấp trên',
           value: displayText('directManager'),
           tallOnly: true,
         },

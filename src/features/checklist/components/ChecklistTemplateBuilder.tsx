@@ -36,8 +36,8 @@ const KIND_OPTIONS: { value: ChecklistKind; label: string; hint: string }[] = [
   },
   {
     value: 'LEADER',
-    label: 'Trưởng nhóm phụ trách điền',
-    hint: 'Trưởng nhóm phụ trách (trường trong hồ sơ nhân sự) điền cho từng nhân sự mình phụ trách. Nhân sự không thấy bản này.',
+    label: 'Trưởng nhóm quản lý trực tiếp điền',
+    hint: 'Trưởng nhóm quản lý trực tiếp (trường trong hồ sơ nhân sự) điền cho từng nhân sự mình phụ trách. Nhân sự không thấy bản này.',
   },
 ]
 

@@ -9,6 +9,8 @@ import {
   type PrivateDocField,
 } from './api'
 import type { IHrEmployeeProfileState } from './components/HrEmployeeProfile/HrEmployeeProfile'
+import { directManagerPositionIds } from './directManagerOptions'
+import { useEmployeePositions } from './employeePositionHooks'
 import { employeeKeys } from './queryKeys'
 import type { EmployeeFilters } from './types'
 
@@ -42,11 +44,23 @@ export function useEmployee(id: string) {
   })
 }
 
-/** Danh sách Quản lý / BOD cho select "Quản lý trực tiếp". */
+/**
+ * Nhân sự đang làm việc có chức vụ Quản lý / Ban lãnh đạo cho select "Quản lý cấp trên"
+ * (lọc theo chức vụ trên hồ sơ, không theo quyền — xem `directManagerPositionIds`).
+ */
 export function useDirectManagerOptions() {
+  const { data: positions } = useEmployeePositions()
+  const positionIds = directManagerPositionIds(positions)
+  const filters: EmployeeFilters = {
+    page: 1,
+    pageSize: 500,
+    status: 'active',
+    positionIds: positionIds.join(','),
+  }
   return useQuery({
-    queryKey: employeeKeys.list({ page: 1, pageSize: 500, roles: 'MANAGER,BOD' }),
-    queryFn: () => employeeApi.getAll({ page: 1, pageSize: 500, roles: 'MANAGER,BOD' }),
+    queryKey: employeeKeys.list(filters),
+    queryFn: () => employeeApi.getAll(filters),
+    enabled: positionIds.length > 0,
     staleTime: 5 * 60_000,
   })
 }
@@ -58,7 +72,7 @@ const TEAM_LEADER_FILTERS: EmployeeFilters = {
   status: 'active',
 }
 
-/** Trưởng nhóm đang làm việc cho select "Trưởng nhóm phụ trách". */
+/** Trưởng nhóm đang làm việc cho select "Trưởng nhóm quản lý trực tiếp". */
 export function useTeamLeaderOptions() {
   return useQuery({
     queryKey: employeeKeys.list(TEAM_LEADER_FILTERS),
