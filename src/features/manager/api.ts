@@ -6,6 +6,7 @@ import { safeParse } from '@/lib/utils'
 import { MOCK_APPROVALS_PAGE } from '@/features/manager/mock/mockManagerApprovals'
 import { MOCK_TEAM_PROGRESS_PAGE } from '@/features/manager/mock/mockTeamProgress'
 import type { EssayCriteriaWeights } from '@/features/exam-papers/criteria'
+import type { GradingCriterion } from '@/features/exam-papers/gradingCriteria'
 import {
   approvalItemApiSchema,
   approvalsPageApiSchema,
@@ -43,6 +44,8 @@ export type TeamExamInput = {
   examPaperIds?: string[]
   durationMinutes?: number
   criteriaWeights?: EssayCriteriaWeights
+  /** Tiêu chí chấm câu tự luận — [] = chấm thẳng điểm câu 0–10. */
+  gradingCriteria?: GradingCriterion[]
   /** Ngày đóng khung vào thi (giờ đóng = endTime). */
   endDateIso?: string
 }
@@ -408,6 +411,8 @@ export const managerApi = {
       examPaperIds?: string[]
       durationMinutes?: number
       criteriaWeights?: EssayCriteriaWeights
+      /** Tiêu chí chấm câu tự luận — [] = chấm thẳng điểm câu 0–10. */
+      gradingCriteria?: GradingCriterion[]
       /** Ngày đóng khung vào thi (giờ đóng = endTime). */
       endDateIso?: string
     }
@@ -437,6 +442,8 @@ export const managerApi = {
       examPaperIds?: string[]
       durationMinutes?: number
       criteriaWeights?: EssayCriteriaWeights
+      /** Thay toàn bộ tiêu chí chấm; [] = bỏ tiêu chí; không gửi = giữ nguyên. */
+      gradingCriteria?: GradingCriterion[]
       endDateIso?: string
     }
   ) => {

@@ -7,6 +7,7 @@ import { approvalItemApiSchema } from './schemas'
 import { managerApi, type TeamExamInput } from './api'
 import { managerKeys } from './queryKeys'
 import type { EssayCriteriaWeights } from '@/features/exam-papers/criteria'
+import type { GradingCriterion } from '@/features/exam-papers/gradingCriteria'
 
 export function useTeamProgress(teamId?: string) {
   return useQuery({
@@ -398,6 +399,7 @@ export function useCreateClassSchedule() {
         examPaperIds?: string[]
         durationMinutes?: number
         criteriaWeights?: EssayCriteriaWeights
+        gradingCriteria?: GradingCriterion[]
         endDateIso?: string
       }
     }) => managerApi.createClassSchedule(classId, input),
@@ -435,6 +437,7 @@ export function useUpdateClassSchedule() {
         examPaperIds?: string[]
         durationMinutes?: number
         criteriaWeights?: EssayCriteriaWeights
+        gradingCriteria?: GradingCriterion[]
         endDateIso?: string
       }
     }) => managerApi.updateClassSchedule(classId, scheduleId, input),
