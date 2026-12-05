@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   ALL,
+  canFilterMyRows,
   classOptions,
+  defaultGradingTab,
   departmentOptions,
   filterGradingRows,
+  scopeToMyRows,
   tabCounts,
   type GradingFilterRow,
   type GradingFilters,
@@ -113,5 +116,41 @@ describe('filterGradingRows', () => {
     expect(
       keys(filterGradingRows(rows, filters({ tab: 'team', grading: 'no_submission' })))
     ).toEqual(['team2'])
+  })
+})
+
+describe('Chỉ lịch tôi chấm', () => {
+  // BOD thấy mọi lịch nhưng chỉ được giao chấm team1 và vh8b.
+  const withMine = rows.map((r) => ({ ...r, isMine: r.key === 'team1' || r.key === 'vh8b' }))
+
+  it('chỉ hiện ô lọc cho người thấy mọi lịch và có được giao chấm', () => {
+    expect(canFilterMyRows(true, withMine)).toBe(true)
+    // Không được giao lịch nào → không có gì để lọc.
+    expect(canFilterMyRows(true, rows)).toBe(false)
+    // Người chỉ thấy lịch của mình (giáo viên, trưởng nhóm) → không cần ô lọc.
+    expect(canFilterMyRows(false, withMine)).toBe(false)
+  })
+
+  it('bật thì chỉ còn lịch được giao, tắt thì giữ nguyên', () => {
+    expect(keys(scopeToMyRows(withMine, true))).toEqual(['vh8b', 'team1'])
+    expect(keys(scopeToMyRows(withMine, false))).toEqual(keys(withMine))
+  })
+
+  it('số đếm tab và bộ lọc tính theo danh sách đã thu hẹp', () => {
+    const mine = scopeToMyRows(withMine, true)
+    expect(tabCounts(mine)).toEqual({ class: 1, team: 1 })
+    expect(departmentOptions(mine)).toEqual(['Phòng Marketing'])
+    expect(classOptions(mine)).toEqual([{ id: 'c-vh8', name: 'Lớp Văn Hóa 8' }])
+  })
+})
+
+describe('defaultGradingTab', () => {
+  it('mở tab Lớp học khi có lịch lớp', () => {
+    expect(defaultGradingTab({ class: 2, team: 5 })).toBe('class')
+    expect(defaultGradingTab({ class: 0, team: 0 })).toBe('class')
+  })
+
+  it('tab Lớp học trống mà tab Team có lịch → mở tab Team', () => {
+    expect(defaultGradingTab({ class: 0, team: 2 })).toBe('team')
   })
 })
