@@ -41,6 +41,14 @@ import {
   sumPoints,
 } from '@/features/exam-papers/scoring'
 import { splitQuestionHint } from '@/features/exam-papers/questionHint'
+import {
+  criteriaQuestionScore,
+  criteriaScoreItems,
+  parsedCriteriaInputs,
+  readGradingCriteria,
+  storedCriteriaScores,
+  type GradingCriterion,
+} from '@/features/exam-papers/gradingCriteria'
 import type { z } from 'zod'
 import type { examSubmissionApiSchema, GraderScore } from '@/features/exam/schemas'
 import { ExportAssignedGradingButton } from '@/features/exam/components/ExportAssignedGradingButton'
@@ -204,10 +212,13 @@ function OtherGradersQuestionScores({
   others,
   questionId,
   format,
+  criteria = [],
 }: {
   others: GraderScore[]
   questionId: string
   format: FormatQuestionScore
+  /** Tiêu chí chấm của lịch — kèm điểm từng tiêu chí của người chấm khác. */
+  criteria?: readonly GradingCriterion[]
 }) {
   const items = others.flatMap((g) => {
     if (g.status === 'pending') return []
@@ -215,11 +226,15 @@ function OtherGradersQuestionScores({
       questionId
     ]
     if (typeof entry?.score !== 'number') return []
+    const breakdown = criteriaScoreItems(criteria, storedCriteriaScores(entry))
+      .map((i) => `${i.label} ${formatPoints(i.score)}/${formatPoints(i.maxPoints)}`)
+      .join(' · ')
     return [
       {
         id: g.graderUserId,
         name: displayPersonName(g.graderName ?? 'Người chấm'),
         score: format(entry.score),
+        breakdown,
         note: typeof entry.note === 'string' ? entry.note.trim() : '',
         draft: g.status === 'grading',
       },
@@ -235,6 +250,7 @@ function OtherGradersQuestionScores({
         <p key={i.id} className="text-muted-foreground">
           <span className="font-semibold text-foreground">{i.name}</span>:{' '}
           <span className="font-semibold tabular-nums text-foreground">{i.score}</span>
+          {i.breakdown ? ` (${i.breakdown})` : ''}
           {i.draft ? ' (nháp)' : ''}
           {i.note ? ` — ${i.note}` : ''}
         </p>
@@ -602,7 +618,14 @@ function SubmissionGradingCard({ submission, onSaved }: GradingCardProps) {
 /* ------------------------------------------------------------------ */
 
 type PaperOf<S> = S extends { examPaper?: infer P } ? NonNullable<P> : never
-type PointsGrade = { score?: number; auto?: boolean; note?: string; criteria?: string[] }
+type PointsGrade = {
+  score?: number
+  auto?: boolean
+  note?: string
+  criteria?: string[]
+  /** Điểm từng tiêu chí chấm của lịch thi (lịch có tiêu chí chấm). */
+  criteriaScores?: Record<string, number>
+}
 
 /**
  * Điểm thang 10 đã lưu của câu tự luận. Điểm chấm theo tiêu chí % (có `criteria`, hoặc > 10 —
@@ -615,10 +638,119 @@ function storedEssayPoints(g: PointsGrade | undefined): number | null {
 
 const QUICK_SCORES = Array.from({ length: MAX_QUESTION_POINTS + 1 }, (_, i) => i)
 
+/** Nút chọn nhanh điểm một tiêu chí: 0, 1, … phần nguyên của điểm tối đa (+ điểm tối đa nếu lẻ). */
+function criterionQuickScores(max: number): number[] {
+  const values = Array.from({ length: Math.floor(max) + 1 }, (_, i) => i)
+  return Number.isInteger(max) ? values : [...values, max]
+}
+
+/** Chấm một câu tự luận theo tiêu chí chấm của lịch: mỗi tiêu chí chọn nhanh / nhập điểm. */
+function CriteriaScoreInputs({
+  criteria,
+  inputs,
+  onChange,
+  idPrefix,
+  questionIndex,
+  questionScore,
+}: {
+  criteria: readonly GradingCriterion[]
+  inputs: Readonly<Record<string, string>>
+  onChange: (criterionId: string, value: string) => void
+  idPrefix: string
+  questionIndex: number
+  /** Tổng điểm câu (đủ mọi tiêu chí); null = chưa đủ. */
+  questionScore: number | null
+}) {
+  const filled = criteria.filter((c) => (inputs[c.id] ?? '').trim() !== '').length
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        Điểm theo tiêu chí
+      </p>
+      <ul className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-card">
+        {criteria.map((c) => {
+          const id = `${idPrefix}-${c.id}`
+          const value = parseQuestionScore(inputs[c.id] ?? '', c.maxPoints)
+          return (
+            <li
+              key={c.id}
+              className="flex flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:gap-3"
+            >
+              <label
+                htmlFor={id}
+                className="min-w-0 text-sm font-semibold text-foreground sm:w-64 sm:shrink-0"
+              >
+                {c.label}
+                <span className="ml-1 font-normal text-muted-foreground">
+                  · tối đa {formatPoints(c.maxPoints)}
+                </span>
+              </label>
+              <div className="flex flex-1 flex-wrap items-center gap-2">
+                <div
+                  className="flex flex-wrap gap-1"
+                  role="group"
+                  aria-label={`Chọn nhanh điểm "${c.label}" câu ${questionIndex + 1}`}
+                >
+                  {criterionQuickScores(c.maxPoints).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => onChange(c.id, formatPoints(n))}
+                      className={cn(
+                        'h-8 min-w-8 rounded-md border px-1.5 text-sm font-semibold tabular-nums transition-colors',
+                        value === n
+                          ? 'border-button bg-button text-button-foreground'
+                          : 'border-border bg-card text-foreground hover:border-button/50 hover:bg-button/5'
+                      )}
+                    >
+                      {formatPoints(n)}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative w-20">
+                  <Input
+                    id={id}
+                    inputMode="decimal"
+                    value={inputs[c.id] ?? ''}
+                    onChange={(e) => onChange(c.id, e.target.value)}
+                    onBlur={() => onChange(c.id, value == null ? '' : formatPoints(value))}
+                    placeholder="0"
+                    aria-label={`Điểm "${c.label}" câu ${questionIndex + 1} (có thể nhập số lẻ)`}
+                    className="h-8 bg-card pr-8 text-sm font-semibold tabular-nums"
+                  />
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
+                    /{formatPoints(c.maxPoints)}
+                  </span>
+                </div>
+              </div>
+            </li>
+          )
+        })}
+        <li className="flex items-center justify-between gap-3 bg-muted/40 px-3 py-2">
+          <span className="text-sm font-semibold text-foreground">Tổng điểm câu</span>
+          {questionScore != null ? (
+            <span className="text-base font-bold tabular-nums text-button">
+              {formatPoints(questionScore)}/{MAX_QUESTION_POINTS}
+            </span>
+          ) : (
+            <span className="text-xs font-semibold text-warning">
+              Đã nhập {filled}/{criteria.length} tiêu chí
+            </span>
+          )}
+        </li>
+      </ul>
+    </div>
+  )
+}
+
 /**
  * Chấm đề thông thường (đề tắt thang tiêu chí): mỗi câu tự luận tối đa 10 điểm + nhận xét riêng
  * (lưu grades[qId] = { score, note }). Trắc nghiệm tự chấm: đúng được `points` của câu.
  * Điểm bài = TỔNG điểm các câu, lưu nguyên vào total_score (điểm tối đa = `paperMaxPoints`).
+ *
+ * Lịch thi có tiêu chí chấm (`examQuestions.gradingCriteria`, tổng tối đa 10): câu tự luận chấm
+ * điểm từng tiêu chí, điểm câu = tổng (lưu thêm `criteriaScores`). Câu đã chấm thẳng điểm trước khi
+ * lịch có tiêu chí giữ nguyên điểm cũ cho tới khi người chấm nhập điểm tiêu chí.
  */
 function PointsGradingCard({
   submission,
@@ -628,6 +760,11 @@ function PointsGradingCard({
   const existingGrades = (submission.grades as Record<string, PointsGrade> | null) ?? {}
   const questions = paper.questions
   const maxPoints = paperMaxPoints(questions)
+  const criteria = useMemo(
+    () => readGradingCriteria(submission.schedule?.examQuestions),
+    [submission.schedule?.examQuestions]
+  )
+  const byCriteria = criteria.length > 0
   const [scores, setScores] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {}
     for (const q of questions) {
@@ -636,6 +773,20 @@ function PointsGradingCard({
     }
     return init
   })
+  const [criteriaInputs, setCriteriaInputs] = useState<Record<string, Record<string, string>>>(
+    () => {
+      const init: Record<string, Record<string, string>> = {}
+      for (const q of questions) {
+        const stored = q.type === 'essay' ? storedCriteriaScores(existingGrades[q.id]) : null
+        if (stored) {
+          init[q.id] = Object.fromEntries(
+            Object.entries(stored).map(([id, v]) => [id, formatPoints(v)])
+          )
+        }
+      }
+      return init
+    }
+  )
   const [notes, setNotes] = useState<Record<string, string>>(() =>
     Object.fromEntries(questions.map((q) => [q.id, existingGrades[q.id]?.note ?? '']))
   )
@@ -647,8 +798,16 @@ function PointsGradingCard({
   // Trắc nghiệm: chấm lại theo điểm hiện tại của câu (bài nộp lúc đề còn chấm theo % lưu score = 1)
   const mcqScore = (q: (typeof questions)[number]) =>
     (existingGrades[q.id]?.score ?? 0) > 0 ? q.points : 0
-  const essayScore = (q: (typeof questions)[number]) =>
-    parseQuestionScore(scores[q.id] ?? '', MAX_QUESTION_POINTS)
+  /** Điểm thẳng đã lưu trước khi lịch có tiêu chí chấm (câu chưa có điểm tiêu chí nào). */
+  const legacyEssayScore = (q: (typeof questions)[number]) =>
+    storedCriteriaScores(existingGrades[q.id]) ? null : storedEssayPoints(existingGrades[q.id])
+  const hasCriteriaInput = (qId: string) =>
+    criteria.some((c) => (criteriaInputs[qId]?.[c.id] ?? '').trim() !== '')
+  const essayScore = (q: (typeof questions)[number]) => {
+    if (!byCriteria) return parseQuestionScore(scores[q.id] ?? '', MAX_QUESTION_POINTS)
+    if (!hasCriteriaInput(q.id)) return legacyEssayScore(q)
+    return criteriaQuestionScore(criteria, criteriaInputs[q.id] ?? {})
+  }
 
   const total = sumPoints(
     questions.map((q) => (q.type === 'mcq' ? mcqScore(q) : (essayScore(q) ?? 0)))
@@ -657,10 +816,16 @@ function PointsGradingCard({
   const ungradedEssays = essays.filter((q) => essayScore(q) == null)
 
   const setScore = (qId: string, value: string) => setScores((prev) => ({ ...prev, [qId]: value }))
+  const setCriterionScore = (qId: string, criterionId: string, value: string) =>
+    setCriteriaInputs((prev) => ({ ...prev, [qId]: { ...prev[qId], [criterionId]: value } }))
 
   const save = (status: SaveStatus) => {
     if (status === 'done' && ungradedEssays.length > 0) {
-      toast.error(`Còn ${ungradedEssays.length} câu tự luận chưa nhập điểm`)
+      toast.error(
+        byCriteria
+          ? `Còn ${ungradedEssays.length} câu tự luận chưa nhập đủ điểm các tiêu chí`
+          : `Còn ${ungradedEssays.length} câu tự luận chưa nhập điểm`
+      )
       return
     }
     const grades: Record<string, PointsGrade> = { ...existingGrades }
@@ -669,6 +834,11 @@ function PointsGradingCard({
       const score = q.type === 'mcq' ? mcqScore(q) : essayScore(q)
       const next: PointsGrade = q.type === 'mcq' ? { ...existingGrades[q.id], auto: true } : {}
       delete next.note
+      if (q.type === 'essay' && byCriteria) {
+        // Lưu cả điểm tiêu chí đã nhập dở (nháp); điểm câu chỉ có khi đủ mọi tiêu chí.
+        const parsed = parsedCriteriaInputs(criteria, criteriaInputs[q.id] ?? {})
+        if (Object.keys(parsed).length > 0) next.criteriaScores = parsed
+      }
       if (score != null) next.score = score
       if (note) next.note = note
       if (Object.keys(next).length === 0) delete grades[q.id]
@@ -764,53 +934,76 @@ function PointsGradingCard({
               }
             >
               <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label
-                    htmlFor={scoreId}
-                    className="mr-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                  >
-                    Điểm
-                  </label>
-                  <div
-                    className="flex flex-wrap gap-1"
-                    role="group"
-                    aria-label={`Chọn nhanh điểm câu ${idx + 1}`}
-                  >
-                    {QUICK_SCORES.map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setScore(q.id, String(n))}
-                        className={cn(
-                          'h-8 w-8 rounded-md border text-sm font-semibold tabular-nums transition-colors',
-                          score === n
-                            ? 'border-button bg-button text-button-foreground'
-                            : 'border-border bg-card text-foreground hover:border-button/50 hover:bg-button/5'
-                        )}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="relative w-20">
-                    <Input
-                      id={scoreId}
-                      inputMode="decimal"
-                      value={scores[q.id] ?? ''}
-                      onChange={(e) => setScore(q.id, e.target.value)}
-                      onBlur={() => {
-                        const v = essayScore(q)
-                        setScore(q.id, v == null ? '' : formatPoints(v))
-                      }}
-                      placeholder="7,5"
-                      aria-label={`Điểm câu ${idx + 1} (có thể nhập số lẻ)`}
-                      className="h-8 bg-card pr-8 text-sm font-semibold tabular-nums"
+                {byCriteria ? (
+                  <>
+                    <CriteriaScoreInputs
+                      criteria={criteria}
+                      inputs={criteriaInputs[q.id] ?? {}}
+                      onChange={(criterionId, value) => setCriterionScore(q.id, criterionId, value)}
+                      idPrefix={scoreId}
+                      questionIndex={idx}
+                      questionScore={score}
                     />
-                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
-                      /{MAX_QUESTION_POINTS}
-                    </span>
+                    {!hasCriteriaInput(q.id) && score != null ? (
+                      <p className="rounded-lg bg-warning-muted/60 px-3 py-2 text-xs text-foreground">
+                        Câu này đã được chấm{' '}
+                        <span className="font-semibold tabular-nums">
+                          {formatPoints(score)}/{MAX_QUESTION_POINTS}
+                        </span>{' '}
+                        trước khi lịch có tiêu chí chấm — giữ nguyên điểm cũ, hoặc nhập điểm từng
+                        tiêu chí để chấm lại.
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      htmlFor={scoreId}
+                      className="mr-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                    >
+                      Điểm
+                    </label>
+                    <div
+                      className="flex flex-wrap gap-1"
+                      role="group"
+                      aria-label={`Chọn nhanh điểm câu ${idx + 1}`}
+                    >
+                      {QUICK_SCORES.map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setScore(q.id, String(n))}
+                          className={cn(
+                            'h-8 w-8 rounded-md border text-sm font-semibold tabular-nums transition-colors',
+                            score === n
+                              ? 'border-button bg-button text-button-foreground'
+                              : 'border-border bg-card text-foreground hover:border-button/50 hover:bg-button/5'
+                          )}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="relative w-20">
+                      <Input
+                        id={scoreId}
+                        inputMode="decimal"
+                        value={scores[q.id] ?? ''}
+                        onChange={(e) => setScore(q.id, e.target.value)}
+                        onBlur={() => {
+                          const v = essayScore(q)
+                          setScore(q.id, v == null ? '' : formatPoints(v))
+                        }}
+                        placeholder="7,5"
+                        aria-label={`Điểm câu ${idx + 1} (có thể nhập số lẻ)`}
+                        className="h-8 bg-card pr-8 text-sm font-semibold tabular-nums"
+                      />
+                      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
+                        /{MAX_QUESTION_POINTS}
+                      </span>
+                    </div>
                   </div>
-                </div>
+                )}
                 <Textarea
                   id={noteId}
                   value={notes[q.id] ?? ''}
@@ -824,6 +1017,7 @@ function PointsGradingCard({
                 others={others}
                 questionId={q.id}
                 format={(v) => `${formatPoints(v)}/${MAX_QUESTION_POINTS}`}
+                criteria={criteria}
               />
             </QuestionBlock>
           )

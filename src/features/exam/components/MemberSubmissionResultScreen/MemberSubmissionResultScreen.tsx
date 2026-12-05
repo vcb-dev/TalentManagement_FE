@@ -6,6 +6,11 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { cn, getFileViewerUrl } from '@/lib/utils'
 import { useSubmission } from '@/features/exam/hooks'
 import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
+import {
+  criteriaScoreItems,
+  readGradingCriteria,
+  storedCriteriaScores,
+} from '@/features/exam-papers/gradingCriteria'
 import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
 import { getSubmissionQuestions, sortAnswerEntries } from '@/features/exam/questionStems'
 import { graderDisplay } from '@/features/exam/graderLabel'
@@ -151,6 +156,8 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
     submission?.schedule?.examQuestions ?? submission?.learningClass?.examQuestions
   )
   const rubricGradesObj = (submission?.grades as any)?.rubric_reading || {}
+  // Lịch có tiêu chí chấm: câu tự luận hiện điểm từng tiêu chí (nhiều người chấm → trung bình).
+  const gradingCriteria = readGradingCriteria(submission?.schedule?.examQuestions)
 
   const grader = graderDisplay(submission)
   // Lịch có nhiều người chấm: điểm bài = trung bình → hiện thêm điểm + nhận xét (có tên) từng người.
@@ -272,6 +279,10 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                       note: rawGrade?.note,
                     }
                     const isAutoGraded = rawGrade?.auto === true
+                    const criteriaItems = criteriaScoreItems(
+                      gradingCriteria,
+                      storedCriteriaScores(rawGrade)
+                    )
 
                     return (
                       <div
@@ -310,6 +321,21 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                                   : `${formatPoints(questionGrade.score)}%`}
                               </span>
                             </div>
+                            {pointsMode && !isAutoGraded && criteriaItems.length > 0 && (
+                              <ul className="mb-3 space-y-1 text-sm">
+                                {criteriaItems.map((c) => (
+                                  <li
+                                    key={c.id}
+                                    className="flex items-center justify-between gap-3"
+                                  >
+                                    <span className="text-foreground">{c.label}</span>
+                                    <span className="font-semibold tabular-nums text-foreground">
+                                      {formatPoints(c.score)}/{formatPoints(c.maxPoints)}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                             {multiGraders && !isAutoGraded && (
                               <ul className="space-y-1 text-sm">
                                 {graderScores.map((g) => {

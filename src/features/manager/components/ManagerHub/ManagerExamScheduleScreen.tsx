@@ -16,12 +16,14 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { EditorBulkExamDialog } from '@/features/editor-classes/components/EditorBulkExamDialog'
-import { CriteriaWeightsField } from '@/features/exam-papers/components/CriteriaWeightsField'
+import { GradingCriteriaField } from '@/features/exam-papers/components/GradingCriteriaField'
 import {
-  DEFAULT_ESSAY_CRITERIA_WEIGHTS,
-  sumCriteriaWeights,
-  type EssayCriteriaWeights,
-} from '@/features/exam-papers/criteria'
+  DEFAULT_GRADING_CRITERIA,
+  parseCriteriaDrafts,
+  readGradingCriteria,
+  toCriteriaDrafts,
+  type GradingCriterionDraft,
+} from '@/features/exam-papers/gradingCriteria'
 import { useExamPapers } from '@/features/exam-papers/hooks'
 import { ClassMembersScoresModal } from '@/features/manager/components/ClassMembersScoresModal'
 import { ExamGradersPicker, type GraderOption } from './ExamGradersPicker'
@@ -43,7 +45,6 @@ import { formatViDate } from '@/lib/date'
 import {
   examEpochBounds,
   examWindowFromApi,
-  extractCriteriaWeights,
   getExamDurationMinutes,
   mergeScheduleExamQuestions,
   type ExamWindow,
@@ -569,8 +570,9 @@ export function ManagerExamScheduleScreen() {
       next.openDate && !next.closeDate ? { ...next, closeDate: next.openDate } : next
     )
   const examWindowError = submissionWindowDraftError(examWindowDraft, 'exam')
-  const [criteriaWeights, setCriteriaWeights] = useState<EssayCriteriaWeights>(
-    DEFAULT_ESSAY_CRITERIA_WEIGHTS
+  /** Tiêu chí chấm câu tự luận (đề chấm theo điểm) — rỗng = chấm thẳng điểm câu 0–10. */
+  const [gradingCriteria, setGradingCriteria] = useState<GradingCriterionDraft[]>(() =>
+    toCriteriaDrafts(DEFAULT_GRADING_CRITERIA)
   )
 
   const togglePaper = (paperId: string) => {
@@ -659,7 +661,7 @@ export function ManagerExamScheduleScreen() {
         })
         setDurationInput(String(w.durationMinutes))
         setSelectedPaperIds(schedule.examPaperIds ?? [])
-        setCriteriaWeights(extractCriteriaWeights(t.examQuestions))
+        setGradingCriteria(toCriteriaDrafts(readGradingCriteria(t.examQuestions)))
       }
     } else {
       resetExamForm({
@@ -669,7 +671,7 @@ export function ManagerExamScheduleScreen() {
       setExamWindowDraft(EMPTY_EXAM_WINDOW)
       setDurationInput('120')
       setSelectedPaperIds([])
-      setCriteriaWeights(DEFAULT_ESSAY_CRITERIA_WEIGHTS)
+      setGradingCriteria(toCriteriaDrafts(DEFAULT_GRADING_CRITERIA))
     }
   }
 
@@ -684,7 +686,7 @@ export function ManagerExamScheduleScreen() {
     setExamWindowDraft(EMPTY_EXAM_WINDOW)
     setDurationInput('120')
     setSelectedPaperIds([])
-    setCriteriaWeights(DEFAULT_ESSAY_CRITERIA_WEIGHTS)
+    setGradingCriteria(toCriteriaDrafts(DEFAULT_GRADING_CRITERIA))
   }
 
   const saveExamSchedule = () => {
@@ -716,9 +718,9 @@ export function ManagerExamScheduleScreen() {
       toast.error('Thời gian làm bài phải từ 1 đến 1440 phút')
       return
     }
-    const weightTotal = sumCriteriaWeights(criteriaWeights)
-    if (weightTotal !== 100) {
-      toast.error(`Tổng thang điểm 3 tiêu chí tự luận phải bằng 100% (hiện là ${weightTotal}%)`)
+    const parsedCriteria = parseCriteriaDrafts(gradingCriteria)
+    if (parsedCriteria.error != null) {
+      toast.error(parsedCriteria.error)
       return
     }
     // Khung vào thi: mở dateIso + startTime → đóng endDateIso + endTime; durationMinutes = phút mỗi lượt.
@@ -735,7 +737,7 @@ export function ManagerExamScheduleScreen() {
       examStatus: 'open',
       durationMinutes: durationMin,
       examPaperIds: selectedPaperIds,
-      criteriaWeights,
+      gradingCriteria: parsedCriteria.criteria,
     }
 
     if (isTeamTarget) {
@@ -1429,15 +1431,15 @@ export function ManagerExamScheduleScreen() {
             )}
             <div className="space-y-2">
               <div>
-                <p className={FIELD_LABEL}>Thang điểm tự luận</p>
+                <p className={FIELD_LABEL}>Tiêu chí chấm</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Dùng khi lịch thi không gán đề — đề thi đã có thang điểm riêng cho từng câu tự
-                  luận.
+                  Mỗi câu tự luận, người chấm nhập điểm từng tiêu chí; điểm câu = tổng các tiêu chí
+                  (tối đa 10). Áp dụng cho đề chấm theo điểm.
                 </p>
               </div>
-              <CriteriaWeightsField
-                value={criteriaWeights}
-                onChange={setCriteriaWeights}
+              <GradingCriteriaField
+                value={gradingCriteria}
+                onChange={setGradingCriteria}
                 idPrefix="schedule-criteria"
               />
             </div>
