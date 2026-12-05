@@ -14,6 +14,7 @@ import {
   type CellValue,
   type ExportSheet,
 } from '@/features/manager/exportExamData'
+import { graderScoresText } from './graderLabel'
 import type { GraderAssignedExport } from './schemas'
 
 type Submission = GraderAssignedExport['submissions'][number]
@@ -46,7 +47,8 @@ function answerText(s: Submission, q: Question): string {
 
 /**
  * 2 sheet cho người chấm thi:
- * - "Danh sách bài": mỗi bài được phân một dòng (học viên, kỳ thi, đề, trạng thái, điểm…).
+ * - "Danh sách bài": mỗi bài một dòng (học viên, kỳ thi, đề, trạng thái, điểm TB + điểm từng
+ *   người chấm…).
  * - "Câu hỏi & trả lời": mỗi câu một dòng, đủ nội dung câu hỏi và câu trả lời để đọc / chấm;
  *   các câu của cùng một bài nằm liền nhau, xen kẽ nền theo bài.
  * Thứ tự bài giữ như BE trả (kỳ thi mới nhất trước, trong kỳ thi theo tên học viên).
@@ -80,6 +82,7 @@ export function buildGraderExportSheets(data: GraderAssignedExport): ExportSheet
       SUBMISSION_STATUS_LABEL[s.status],
       s.totalScore === null ? '' : formatTotalScore(s.totalScore, s.useCriteriaScale, s.maxPoints),
       s.outcome ? OUTCOME_LABEL[s.outcome] : '',
+      graderScoresText(s.graderScores),
       s.questions.length,
       s.fileUrl ? { text: s.fileName ?? 'File bài làm', hyperlink: s.fileUrl } : '',
       text(s.graderNote),
@@ -108,7 +111,7 @@ export function buildGraderExportSheets(data: GraderAssignedExport): ExportSheet
   return [
     {
       name: 'Danh sách bài',
-      title: `BÀI THI ĐƯỢC PHÂN CHẤM — ${data.graderName.toUpperCase()}`,
+      title: `BÀI THI CẦN CHẤM — ${data.graderName.toUpperCase()}`,
       note: `${examKeys.size} kỳ thi`,
       columns: [
         { header: 'STT bài', width: 6, kind: 'index' },
@@ -121,8 +124,9 @@ export function buildGraderExportSheets(data: GraderAssignedExport): ExportSheet
         { header: 'Đề được gán', width: 22, kind: 'clip' },
         { header: 'Nộp lúc', width: 16, kind: 'datetime' },
         { header: 'Trạng thái chấm', width: 13, kind: 'center', tone: SUBMISSION_TONE },
-        { header: 'Điểm', width: 9, kind: 'center', bold: true },
+        { header: 'Điểm (TB)', width: 9, kind: 'center', bold: true },
         { header: 'Kết quả', width: 12, kind: 'center', tone: OUTCOME_TONE },
+        { header: 'Điểm từng người chấm', width: 34, kind: 'long' },
         { header: 'Số câu', width: 7, kind: 'number' },
         { header: 'File bài làm', width: 26, kind: 'link' },
         { header: 'Nhận xét chung', width: 40, kind: 'long' },
@@ -166,7 +170,7 @@ export async function downloadGraderAssignmentsExcel(
   await downloadSheetsAsExcel(
     sheets,
     `Người chấm: ${data.graderName}   ·   ${data.submissions.length} bài`,
-    (at) => `bai-duoc-phan-cham-${format(at, 'yyyyMMdd-HHmm')}.xlsx`
+    (at) => `bai-thi-can-cham-${format(at, 'yyyyMMdd-HHmm')}.xlsx`
   )
   return { submissions: data.submissions.length, questions: sheets[1]?.rows.length ?? 0 }
 }

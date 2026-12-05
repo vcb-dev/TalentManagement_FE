@@ -272,9 +272,9 @@ export function ManagerGradingScreen() {
     !!selectedClassId?.length
   )
 
-  // Bài được phân cho chính mình (người chấm thi) → nút xuất Excel câu hỏi – câu trả lời.
+  // Bài ở các lịch thi mình là người chấm (mỗi người chấm mọi bài) → nút xuất Excel câu hỏi – trả lời.
   const myAssignedCount = submissions.filter(
-    (s) => !!user?.id && s.assignedGraderUserId === user.id && s.status !== 'started'
+    (s) => !!user?.id && s.graderUserIds.includes(user.id) && s.status !== 'started'
   ).length
 
   // Total pending across all submissions
@@ -379,7 +379,7 @@ export function ManagerGradingScreen() {
             className: c.name,
             classId: c.id,
             scheduleId: s.id,
-            // Nhiều người chấm (bài chia đều) → liệt kê tất cả; lịch cũ → người chấm duy nhất.
+            // Nhiều người chấm (mỗi người chấm mọi bài) → liệt kê tất cả; lịch cũ → người chấm duy nhất.
             graderNames:
               s.graders.length > 0
                 ? s.graders.map((g) => g.name)

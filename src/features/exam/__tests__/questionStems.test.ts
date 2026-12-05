@@ -17,6 +17,9 @@ function submission(overrides: Partial<ExamSubmission>): ExamSubmission {
     status: 'pending',
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
+    graderUserIds: [],
+    graderScores: [],
+    canGrade: true,
     ...overrides,
   }
 }

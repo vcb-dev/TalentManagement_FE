@@ -155,6 +155,11 @@ export function GraderClassByQuestionScreen({
     return filtered
   }, [allSubmissions, classId, scheduleId])
 
+  // Lịch có danh sách người chấm mà mình không nằm trong đó (vd. admin theo dõi) → chỉ xem.
+  // Người chấm trong danh sách: điểm / nháp đang hiện là lượt chấm của chính mình (`mine`).
+  const viewOnly = classSubmissions.length > 0 && classSubmissions.every((s) => !s.canGrade)
+  const saveDisabled = gradeMutation.isPending || viewOnly
+
   // Local state for all grades: Record<submissionId, Record<questionId, LocalGrade>>
   // Plus global notes for each submission: Record<submissionId, string>
   const [localGrades, setLocalGrades] = useState<Record<string, Record<string, LocalGrade>>>({})
@@ -665,6 +670,11 @@ export function GraderClassByQuestionScreen({
                 <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                 <p className="text-xs text-slate-500 font-bold uppercase tracking-widest">
                   Chế độ: Chấm bài thi nộp file
+                  {viewOnly ? (
+                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold normal-case tracking-normal text-amber-700">
+                      Chỉ xem — bạn không nằm trong danh sách người chấm
+                    </span>
+                  ) : null}
                 </p>
               </div>
             </div>
@@ -673,7 +683,7 @@ export function GraderClassByQuestionScreen({
             <Button
               size="sm"
               variant="outline"
-              disabled={gradeMutation.isPending}
+              disabled={saveDisabled}
               className="rounded-xl px-5 font-bold border-primary text-primary hover:bg-primary/5 transition-all active:scale-95"
               onClick={() => void handleFileExamSaveDraft()}
             >
@@ -686,7 +696,7 @@ export function GraderClassByQuestionScreen({
             </Button>
             <Button
               size="sm"
-              disabled={gradeMutation.isPending}
+              disabled={saveDisabled}
               className="rounded-xl px-5 font-bold shadow-md shadow-primary/20 bg-primary hover:bg-primary/90 transition-all active:scale-95"
               onClick={() => void handleFileExamComplete()}
             >
@@ -1049,6 +1059,11 @@ export function GraderClassByQuestionScreen({
               <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
               <p className="text-xs text-slate-500 uppercase font-bold tracking-widest">
                 Chế độ: Chấm theo câu hỏi
+                {viewOnly ? (
+                  <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold normal-case tracking-normal text-amber-700">
+                    Chỉ xem — bạn không nằm trong danh sách người chấm
+                  </span>
+                ) : null}
               </p>
             </div>
           </div>
@@ -1056,7 +1071,7 @@ export function GraderClassByQuestionScreen({
         <div className="flex items-center gap-3">
           <Button
             size="sm"
-            disabled={gradeMutation.isPending}
+            disabled={saveDisabled}
             className="rounded-xl px-5 font-bold shadow-md shadow-primary/20 bg-primary hover:bg-primary/90 transition-all active:scale-95"
             onClick={handleSaveDraft}
           >
@@ -1287,7 +1302,7 @@ export function GraderClassByQuestionScreen({
               size="lg"
               className="h-14 px-12 rounded-2xl font-black shadow-xl shadow-primary/20 text-lg hover:scale-105 transition-transform active:scale-95"
               onClick={handleOpenOutcomeModal}
-              disabled={gradeMutation.isPending}
+              disabled={saveDisabled}
             >
               {gradeMutation.isPending && <Loader2 className="h-6 w-6 animate-spin mr-3" />}
               Xác nhận & Hoàn tất chấm thi
@@ -1367,7 +1382,7 @@ export function GraderClassByQuestionScreen({
             <div className="flex flex-col gap-3">
               <Button
                 className="h-14 rounded-2xl font-black text-lg shadow-xl shadow-primary/20 transition-all active:scale-95"
-                disabled={gradeMutation.isPending}
+                disabled={saveDisabled}
                 onClick={() => void handleFinalSubmit()}
               >
                 {gradeMutation.isPending ? (
@@ -1381,7 +1396,7 @@ export function GraderClassByQuestionScreen({
                 variant="ghost"
                 className="h-12 rounded-xl text-slate-400 font-bold hover:text-slate-600"
                 onClick={() => setShowOutcomeModal(false)}
-                disabled={gradeMutation.isPending}
+                disabled={saveDisabled}
               >
                 Quay lại chỉnh sửa
               </Button>

@@ -28,6 +28,7 @@ function submission(over: Partial<Submission> = {}): Submission {
     outcome: null,
     gradedAt: null,
     graderNote: null,
+    graderScores: [],
     fileName: null,
     fileUrl: null,
     questions: [
@@ -119,7 +120,16 @@ describe('buildGraderExportSheets', () => {
   })
 
   it('điểm tổng theo thang của đề; nhóm nền theo bài (câu hỏi) và theo kỳ thi (danh sách)', () => {
-    const graded = submission({ status: 'done', totalScore: 83, outcome: 'DAT' })
+    const graded = submission({
+      status: 'done',
+      totalScore: 83,
+      outcome: 'DAT',
+      graderScores: [
+        { graderName: 'An', status: 'done', totalScore: 86 },
+        { graderName: 'Bình', status: 'done', totalScore: 80 },
+        { graderName: 'Chi', status: 'grading', totalScore: 40 },
+      ],
+    })
     const other = submission({
       id: 's2',
       scheduleId: 'sch-2',
@@ -128,9 +138,13 @@ describe('buildGraderExportSheets', () => {
     })
     const [list, qa] = buildGraderExportSheets(data([graded, other]))
     const lh = headersOf(list!)
-    expect(list!.rows[0]?.[lh.indexOf('Điểm')]).toBe('83/100')
+    expect(list!.rows[0]?.[lh.indexOf('Điểm (TB)')]).toBe('83/100')
     expect(list!.rows[0]?.[lh.indexOf('Kết quả')]).toBe('Đạt')
-    expect(list!.rows[1]?.[lh.indexOf('Điểm')]).toBe('75%')
+    expect(list!.rows[0]?.[lh.indexOf('Điểm từng người chấm')]).toBe(
+      'An: 86 · Bình: 80 · Chi: 40 (nháp)'
+    )
+    expect(list!.rows[1]?.[lh.indexOf('Điểm (TB)')]).toBe('75%')
+    expect(list!.rows[1]?.[lh.indexOf('Điểm từng người chấm')]).toBe('')
     expect(list!.rowGroups).toEqual([0, 1])
     expect(qa!.rowGroups).toEqual([0, 0, 1, 1])
     // Câu hỏi của cùng một bài mang cùng "STT bài" với sheet danh sách.

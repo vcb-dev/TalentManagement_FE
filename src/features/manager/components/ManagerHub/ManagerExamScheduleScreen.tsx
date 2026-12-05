@@ -289,6 +289,8 @@ type ExamGradersSource = {
   graders: ScheduleGrader[]
   examTeacherUserId?: string | null
   examTeacherName?: string | null
+  /** Số bài đã nộp — mỗi người chấm chấm tất cả các bài này. */
+  submittedCount?: number
 }
 
 /** Người chấm của lịch thi; lịch cũ (BE chưa có danh sách) → người chấm duy nhất examTeacher. */
@@ -305,7 +307,7 @@ function graderNamesOf(e: ExamGradersSource): string {
     .join(', ')
 }
 
-/** Ô "Người chấm": từng người + số bài đã chấm / được chia. */
+/** Ô "Người chấm": từng người + số bài người đó đã chấm / số bài đã nộp. */
 function GradersSummary({ exam }: { exam: ExamGradersSource }) {
   const list = gradersOf(exam)
   if (list.length === 0) {
@@ -318,12 +320,12 @@ function GradersSummary({ exam }: { exam: ExamGradersSource }) {
           <span className="min-w-0 truncate font-bold text-foreground" title={g.email || g.name}>
             {g.name}
           </span>
-          {g.assignedCount !== undefined ? (
+          {g.gradedCount !== undefined && exam.submittedCount !== undefined ? (
             <span
               className="shrink-0 rounded-md bg-card px-1.5 text-xs font-semibold tabular-nums text-muted-foreground"
-              title={`Đã chấm ${g.gradedCount ?? 0} / ${g.assignedCount} bài được chia`}
+              title={`Đã chấm ${g.gradedCount} / ${exam.submittedCount} bài đã nộp`}
             >
-              {g.gradedCount ?? 0}/{g.assignedCount} bài
+              {g.gradedCount}/{exam.submittedCount} bài
             </span>
           ) : null}
         </li>
@@ -1131,12 +1133,12 @@ export function ManagerExamScheduleScreen() {
                                   >
                                     {g.name}
                                   </span>
-                                  {g.assignedCount !== undefined ? (
+                                  {g.gradedCount !== undefined ? (
                                     <span
                                       className="shrink-0 text-xs tabular-nums text-muted-foreground"
-                                      title={`Đã chấm ${g.gradedCount ?? 0} / ${g.assignedCount} bài được chia`}
+                                      title={`Đã chấm ${g.gradedCount} / ${e.submittedCount} bài đã nộp`}
                                     >
-                                      {g.gradedCount ?? 0}/{g.assignedCount}
+                                      {g.gradedCount}/{e.submittedCount}
                                     </span>
                                   ) : null}
                                 </li>

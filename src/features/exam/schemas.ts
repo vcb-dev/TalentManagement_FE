@@ -42,6 +42,24 @@ export const gradeFormSchema = z.object({
   note: z.string().optional(),
 })
 
+/**
+ * Lượt chấm của một người (lịch thi có danh sách người chấm: mọi người chấm mọi bài, điểm bài =
+ * trung bình các lượt đã chấm xong). `pending` = người trong danh sách chưa chấm bài này.
+ */
+export const graderScoreApiSchema = z.object({
+  graderUserId: z.string(),
+  graderName: z.string().nullable(),
+  status: z.enum(['pending', 'grading', 'done']),
+  totalScore: z.number().nullable(),
+  grades: z.any().optional(),
+  note: z.string().nullable(),
+  gradedAt: z.string().nullable(),
+  /** false = không còn trong danh sách người chấm (lượt chấm cũ vẫn tính điểm). */
+  inGraderList: z.boolean().default(true),
+})
+
+export type GraderScore = z.infer<typeof graderScoreApiSchema>
+
 export const examSubmissionApiSchema = z.object({
   id: z.string(),
   userId: z.string(),
@@ -56,11 +74,28 @@ export const examSubmissionApiSchema = z.object({
   outcome: z.enum(['DAT', 'BAO_LUU', 'CHO_HOC_LAI', 'CHIA_TAY']).nullable().optional(),
   graderNote: z.string().nullable().optional(),
   gradedAt: z.string().nullable().optional(),
-  /** Người chấm được phân (bài chia đều ngẫu nhiên cho các người chấm của lịch thi). */
-  assignedGraderUserId: z.string().nullable().optional(),
-  assignedGraderName: z.string().nullable().optional(),
-  /** Người thực tế lưu điểm (có thể là admin chấm thay). */
+  /** Người lưu điểm gần nhất. */
   graderName: z.string().nullable().optional(),
+  /** Danh sách người chấm của lịch thi (rỗng = lịch cũ, 1 bộ điểm duy nhất). */
+  graderUserIds: z.array(z.string()).default([]),
+  /** Điểm từng người chấm (màn kết quả của học viên: chỉ người đã chấm xong). */
+  graderScores: z.array(graderScoreApiSchema).default([]),
+  /** false = người xem không nằm trong danh sách người chấm → chỉ xem, không chấm. */
+  canGrade: z.boolean().default(true),
+  /**
+   * Điểm chung của bài (trung bình các người chấm). Ở màn chấm (`mine`) của người chấm, các trường
+   * status / grades / totalScore / graderNote phía trên là lượt chấm của CHÍNH người đó.
+   */
+  overall: z
+    .object({
+      status: z.enum(['started', 'pending', 'grading', 'done']),
+      totalScore: z.number().nullable(),
+      outcome: z.enum(['DAT', 'BAO_LUU', 'CHO_HOC_LAI', 'CHIA_TAY']).nullable().optional(),
+      graderNote: z.string().nullable().optional(),
+      gradedAt: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   /** Ngưỡng đạt đang áp cho bài (đề → riêng đợt → chung bài phản tư → 80) — BE tính sẵn. */
@@ -117,7 +152,10 @@ export const examSubmissionApiSchema = z.object({
     .optional(),
 })
 
-/** GET /exams/grader/assigned-export — bài được phân cho người chấm + toàn bộ câu hỏi / câu trả lời. */
+/**
+ * GET /exams/grader/assigned-export — mọi bài đã nộp ở các lịch thi mình là người chấm + toàn bộ
+ * câu hỏi / câu trả lời, điểm TB và điểm từng người chấm.
+ */
 export const graderAssignedExportApiSchema = z.object({
   graderName: z.string(),
   exportedAt: z.string(),
@@ -146,6 +184,15 @@ export const graderAssignedExportApiSchema = z.object({
       outcome: z.enum(['DAT', 'BAO_LUU', 'CHO_HOC_LAI', 'CHIA_TAY']).nullable(),
       gradedAt: z.string().nullable(),
       graderNote: z.string().nullable(),
+      graderScores: z
+        .array(
+          z.object({
+            graderName: z.string(),
+            status: z.enum(['grading', 'done']),
+            totalScore: z.number().nullable(),
+          })
+        )
+        .default([]),
       fileName: z.string().nullable(),
       fileUrl: z.string().nullable(),
       questions: z.array(

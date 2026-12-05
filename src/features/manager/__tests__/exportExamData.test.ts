@@ -40,6 +40,11 @@ function submission(
     totalScore: 90,
     outcome: 'DAT' as const,
     graderName: 'Lê Thu Hằng',
+    graderScores: [] as Array<{
+      graderName: string
+      status: 'grading' | 'done'
+      totalScore: number | null
+    }>,
     gradedAt: '2026-11-03T02:00:00.000Z',
     graderNote: 'Tốt',
     fileName: null,
@@ -195,6 +200,33 @@ describe('buildExamExportSheets', () => {
     expect(col(3, 'Trạng thái bài')).toBe('Chờ chấm')
     expect(rows.every((r) => r.length === header.length)).toBe(true)
     expect(scoreSheet?.rowGroups).toEqual([0, 0, 0, 0])
+  })
+
+  it('sheet Điểm thi: điểm từng người chấm (nhiều người chấm, điểm bài = TB)', () => {
+    const multi: ExamExportSchedule = {
+      ...result,
+      students: [
+        {
+          ...result.students[0]!,
+          submission: submission({
+            totalScore: 77.5,
+            graderScores: [
+              { graderName: 'An', status: 'done', totalScore: 80 },
+              { graderName: 'Bình', status: 'done', totalScore: 75 },
+              { graderName: 'Chi', status: 'grading', totalScore: 10 },
+            ],
+          }),
+        },
+      ],
+    }
+    const sheets = buildExamExportSheets([exam], [multi])
+    const sheet = sheets.find((sh) => sh.name === 'Điểm thi')
+    const header = headersOf(sheet)
+    expect(header).not.toContain('Người được phân chấm')
+    expect(sheet?.rows[0]?.[header.indexOf('Điểm từng người chấm')]).toBe(
+      'An: 80 · Bình: 75 · Chi: 10 (nháp)'
+    )
+    expect(sheet?.rows[0]?.[header.indexOf('Điểm')]).toBe(77.5)
   })
 
   it('sheet Chi tiết từng câu: nhãn loại câu, đúng/sai, tiêu chí', () => {

@@ -4,8 +4,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Lightbulb,
+  Eye,
   MessageSquare,
   Search,
+  Users,
   XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -40,13 +42,16 @@ import {
 } from '@/features/exam-papers/scoring'
 import { splitQuestionHint } from '@/features/exam-papers/questionHint'
 import type { z } from 'zod'
-import type { examSubmissionApiSchema } from '@/features/exam/schemas'
+import type { examSubmissionApiSchema, GraderScore } from '@/features/exam/schemas'
 import { ExportAssignedGradingButton } from '@/features/exam/components/ExportAssignedGradingButton'
 import { graderDisplay } from '@/features/exam/graderLabel'
+import { displayPersonName } from '@/features/manager/gradingDisplay'
 import { useAuthStore } from '@/stores/auth.store'
 
 type Submission = z.infer<typeof examSubmissionApiSchema>
 type QuestionGrade = { score: number; auto?: boolean; criteria: string[] }
+/** Định dạng điểm một câu tự luận theo thang của đề: "7,5/10" hoặc "80%". */
+type FormatQuestionScore = (score: number) => string
 type SaveStatus = 'grading' | 'done'
 type GradingCardProps = {
   submission: Submission
@@ -109,7 +114,7 @@ function FeedbackPanel({ submissionId }: { submissionId: string }) {
   )
 }
 
-/** "Người chấm: …" — bài được chia cho ai (và ai đã chấm thay, nếu khác). */
+/** "Người chấm: …" — lịch cũ: người lưu điểm; lịch nhiều người chấm: ai đã chấm / tiến độ. */
 function GraderLine({ submission }: { submission: Submission }) {
   const { name, note } = graderDisplay(submission)
   if (!name) return null
@@ -118,6 +123,123 @@ function GraderLine({ submission }: { submission: Submission }) {
       Người chấm: <span className="font-semibold text-foreground">{name}</span>
       {note ? ` · ${note}` : ''}
     </p>
+  )
+}
+
+function graderStatusLabel(status: GraderScore['status']): string {
+  return status === 'done' ? 'Đã chấm' : status === 'grading' ? 'Nháp' : 'Chưa chấm'
+}
+
+/**
+ * Bảng điểm các người chấm của bài (lịch có danh sách người chấm): mọi người chấm mọi bài và thấy
+ * điểm của nhau; điểm của bài = trung bình các người đã chấm xong.
+ */
+function GraderScoresPanel({
+  submission,
+  meId,
+  formatTotal,
+}: {
+  submission: Submission
+  meId: string | undefined
+  formatTotal: (total: number | null | undefined) => string
+}) {
+  const scores = submission.graderScores
+  if (scores.length === 0) return null
+  const overall = submission.overall
+  const doneCount = scores.filter((g) => g.status === 'done').length
+  return (
+    <section className="rounded-xl border border-border bg-muted/30 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          <Users className="h-4 w-4 text-button" aria-hidden="true" />
+          Điểm các người chấm
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Điểm của bài (TB {doneCount} người):{' '}
+          <span className="font-bold tabular-nums text-foreground">
+            {overall?.status === 'done' ? formatTotal(overall.totalScore) : '—'}
+          </span>
+        </p>
+      </div>
+      <ul className="mt-3 divide-y divide-border/70">
+        {scores.map((g) => {
+          const isMe = g.graderUserId === meId
+          return (
+            <li key={g.graderUserId} className="py-2 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="font-medium text-foreground">
+                  {displayPersonName(g.graderName ?? 'Người chấm')}
+                  {isMe ? <span className="text-muted-foreground"> (bạn)</span> : null}
+                  {!g.inGraderList ? (
+                    <span className="text-xs text-muted-foreground"> · đã rời danh sách</span>
+                  ) : null}
+                </span>
+                <span className="flex items-center gap-2">
+                  <Badge
+                    variant={
+                      g.status === 'done' ? 'success' : g.status === 'grading' ? 'warning' : 'muted'
+                    }
+                    className="text-[11px]"
+                  >
+                    {graderStatusLabel(g.status)}
+                  </Badge>
+                  <span className="min-w-14 text-right font-bold tabular-nums text-foreground">
+                    {g.status === 'pending' ? '—' : formatTotal(g.totalScore)}
+                  </span>
+                </span>
+              </div>
+              {!isMe && g.note?.trim() ? (
+                <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{g.note}</p>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/** Điểm + nhận xét câu này của những người chấm khác. */
+function OtherGradersQuestionScores({
+  others,
+  questionId,
+  format,
+}: {
+  others: GraderScore[]
+  questionId: string
+  format: FormatQuestionScore
+}) {
+  const items = others.flatMap((g) => {
+    if (g.status === 'pending') return []
+    const entry = (g.grades as Record<string, { score?: unknown; note?: unknown }> | null)?.[
+      questionId
+    ]
+    if (typeof entry?.score !== 'number') return []
+    return [
+      {
+        id: g.graderUserId,
+        name: displayPersonName(g.graderName ?? 'Người chấm'),
+        score: format(entry.score),
+        note: typeof entry.note === 'string' ? entry.note.trim() : '',
+        draft: g.status === 'grading',
+      },
+    ]
+  })
+  if (items.length === 0) return null
+  return (
+    <div className="mt-3 space-y-1 rounded-lg border border-dashed border-border bg-card px-3 py-2 text-xs">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        Người chấm khác
+      </p>
+      {items.map((i) => (
+        <p key={i.id} className="text-muted-foreground">
+          <span className="font-semibold text-foreground">{i.name}</span>:{' '}
+          <span className="font-semibold tabular-nums text-foreground">{i.score}</span>
+          {i.draft ? ' (nháp)' : ''}
+          {i.note ? ` — ${i.note}` : ''}
+        </p>
+      ))}
+    </div>
   )
 }
 
@@ -231,11 +353,22 @@ function SaveBar({
   summary,
   isPending,
   onSave,
+  canGrade = true,
 }: {
   summary: ReactNode
   isPending: boolean
   onSave: (status: SaveStatus) => void
+  /** false = không nằm trong danh sách người chấm → chỉ xem. */
+  canGrade?: boolean
 }) {
+  if (!canGrade) {
+    return (
+      <div className="flex items-center gap-2 rounded-b-2xl border-t border-border bg-muted/40 px-5 py-3 text-sm text-muted-foreground">
+        <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+        Bạn không nằm trong danh sách người chấm của lịch thi này — chỉ xem, không chấm được.
+      </div>
+    )
+  }
   return (
     <div className="sticky bottom-0 z-10 -mx-px flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-border bg-card/95 py-3 pl-5 pr-5 backdrop-blur sm:pr-24">
       <div className="text-sm text-muted-foreground">{summary}</div>
@@ -297,6 +430,10 @@ function SubmissionGradingCard({ submission, onSaved }: GradingCardProps) {
   )
   const [graderNote, setGraderNote] = useState(submission.graderNote ?? '')
   const gradeSubmission = useGradeSubmission()
+  const meId = useAuthStore((st) => st.user?.id)
+  const others = submission.graderScores.filter((g) => g.graderUserId !== meId)
+  const formatPercent = (score: number | null | undefined) =>
+    score == null ? '—' : `${formatPoints(score)}%`
 
   const questions = paper?.questions ?? []
   const mcqQuestions = questions.filter((q) => q.type === 'mcq')
@@ -372,6 +509,7 @@ function SubmissionGradingCard({ submission, onSaved }: GradingCardProps) {
         scoreLabel={`${submission.totalScore != null ? Math.round(submission.totalScore) : preview}%`}
       />
       <div className="space-y-4 p-5">
+        <GraderScoresPanel submission={submission} meId={meId} formatTotal={formatPercent} />
         {questions.map((q, idx) => {
           const answer = questionAnswerText(submission.answers, q.id)
           if (q.type === 'mcq') {
@@ -434,6 +572,11 @@ function SubmissionGradingCard({ submission, onSaved }: GradingCardProps) {
                   </label>
                 ))}
               </div>
+              <OtherGradersQuestionScores
+                others={others}
+                questionId={q.id}
+                format={(score) => `${formatPoints(score)}%`}
+              />
             </QuestionBlock>
           )
         })}
@@ -443,6 +586,7 @@ function SubmissionGradingCard({ submission, onSaved }: GradingCardProps) {
       <SaveBar
         isPending={gradeSubmission.isPending}
         onSave={save}
+        canGrade={submission.canGrade}
         summary={
           <>
             Điểm dự kiến: <span className="text-base font-bold text-foreground">{preview}%</span>
@@ -497,6 +641,8 @@ function PointsGradingCard({
   )
   const [graderNote, setGraderNote] = useState(submission.graderNote ?? '')
   const gradeSubmission = useGradeSubmission()
+  const meId = useAuthStore((st) => st.user?.id)
+  const others = submission.graderScores.filter((g) => g.graderUserId !== meId)
 
   // Trắc nghiệm: chấm lại theo điểm hiện tại của câu (bài nộp lúc đề còn chấm theo % lưu score = 1)
   const mcqScore = (q: (typeof questions)[number]) =>
@@ -554,6 +700,11 @@ function PointsGradingCard({
         scoreLabel={formatTotalScore(submission.totalScore, false, maxPoints)}
       />
       <div className="space-y-4 p-5">
+        <GraderScoresPanel
+          submission={submission}
+          meId={meId}
+          formatTotal={(total) => formatTotalScore(total, false, maxPoints)}
+        />
         {questions.map((q, idx) => {
           const answer = questionAnswerText(submission.answers, q.id)
           const noteId = `${submission.id}-${q.id}-note`
@@ -669,6 +820,11 @@ function PointsGradingCard({
                   className="min-h-[52px] bg-card text-sm"
                 />
               </div>
+              <OtherGradersQuestionScores
+                others={others}
+                questionId={q.id}
+                format={(v) => `${formatPoints(v)}/${MAX_QUESTION_POINTS}`}
+              />
             </QuestionBlock>
           )
         })}
@@ -678,6 +834,7 @@ function PointsGradingCard({
       <SaveBar
         isPending={gradeSubmission.isPending}
         onSave={save}
+        canGrade={submission.canGrade}
         summary={
           <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span>
@@ -793,7 +950,7 @@ function SubmissionListItem({
 }
 
 export function EditorExamGradingScreen({ scheduleId }: { scheduleId: string }) {
-  // `mine`: lịch có danh sách người chấm → chỉ bài được phân cho mình.
+  // `mine`: người chấm của lịch thấy trạng thái / điểm của chính mình (Chưa chấm / Nháp / Đã chấm).
   const { data: rawSubmissions = [], isLoading } = useManagerSubmissions({ scheduleId, mine: true })
   const userId = useAuthStore((s) => s.user?.id)
   const [filter, setFilter] = useState<StatusFilter>('todo')
@@ -831,9 +988,8 @@ export function EditorExamGradingScreen({ scheduleId }: { scheduleId: string }) 
     submissions.find((s) => s.status !== 'done') ??
     submissions[0] ??
     null
-  const myAssignedCount = submissions.filter(
-    (s) => !!userId && s.assignedGraderUserId === userId
-  ).length
+  const isGrader = !!userId && submissions.some((s) => s.graderUserIds.includes(userId))
+  const viewOnly = submissions.length > 0 && submissions.every((s) => !s.canGrade)
   const scheduleTopic = submissions[0]?.schedule?.topic ?? rawSubmissions[0]?.schedule?.topic
 
   const position = selected ? visible.findIndex((s) => s.id === selected.id) : -1
@@ -866,20 +1022,21 @@ export function EditorExamGradingScreen({ scheduleId }: { scheduleId: string }) 
       />
       <PageHeader
         title={scheduleTopic ?? 'Chấm bài thi'}
-        description="Danh sách bên trái chỉ gồm các bài được phân cho bạn. Chọn một bài để chấm — lưu điểm xong sẽ tự chuyển sang bài chưa chấm tiếp theo."
+        description={
+          viewOnly
+            ? 'Bạn không nằm trong danh sách người chấm của lịch thi này — chỉ xem bài và điểm của các người chấm.'
+            : 'Mỗi người chấm chấm tất cả các bài; điểm của bài là trung bình các người đã chấm. Trạng thái bên trái là của bạn — lưu điểm xong sẽ tự chuyển sang bài bạn chưa chấm tiếp theo.'
+        }
         actions={
-          myAssignedCount > 0 ? (
-            <ExportAssignedGradingButton count={myAssignedCount} scheduleId={scheduleId} />
+          isGrader ? (
+            <ExportAssignedGradingButton count={submissions.length} scheduleId={scheduleId} />
           ) : undefined
         }
       />
       {isLoading ? (
         <SkeletonSubmissionCardList count={3} />
       ) : total === 0 ? (
-        <EmptyState
-          title="Chưa có bài để chấm"
-          description="Chưa có bài nộp nào được phân cho bạn ở lịch thi này."
-        />
+        <EmptyState title="Chưa có bài để chấm" description="Chưa có bài nộp nào ở lịch thi này." />
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
           <aside className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]">

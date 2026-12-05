@@ -7,14 +7,14 @@ import { downloadGraderAssignmentsExcel } from '@/features/exam/exportGraderAssi
 import { getApiErrorMessage } from '@/lib/axios'
 
 /**
- * Nút của người chấm thi: xuất Excel toàn bộ câu hỏi – câu trả lời của các bài được phân cho
- * mình chấm (mọi lịch thi, hoặc chỉ `scheduleId`). BE chỉ trả bài của chính người bấm.
+ * Nút của người chấm thi: xuất Excel toàn bộ câu hỏi – câu trả lời của mọi bài đã nộp ở các lịch
+ * thi mình nằm trong danh sách người chấm (mọi lịch thi, hoặc chỉ `scheduleId`).
  */
 export function ExportAssignedGradingButton({
   count,
   scheduleId,
 }: {
-  /** Số bài được phân (hiện trên nút). */
+  /** Số bài cần chấm (hiện trên nút). */
   count: number
   scheduleId?: string
 }) {
@@ -26,7 +26,7 @@ export function ExportAssignedGradingButton({
     try {
       const data = await examApi.graderAssignedExport(scheduleId)
       if (data.submissions.length === 0) {
-        toast.info('Chưa có bài nào được phân cho bạn chấm')
+        toast.info('Chưa có bài nộp nào ở các lịch thi bạn chấm')
         return
       }
       const { submissions, questions } = await downloadGraderAssignmentsExcel(data)
@@ -44,7 +44,7 @@ export function ExportAssignedGradingButton({
       variant="outline"
       className="h-10 gap-2 rounded-lg px-4 text-sm font-semibold"
       disabled={isExporting}
-      title="Xuất Excel toàn bộ câu hỏi – câu trả lời của các bài được phân cho bạn chấm"
+      title="Xuất Excel toàn bộ câu hỏi – câu trả lời của các bài ở lịch thi bạn chấm"
       onClick={() => void handleExport()}
     >
       {isExporting ? (
@@ -52,7 +52,7 @@ export function ExportAssignedGradingButton({
       ) : (
         <Download className="h-4 w-4" aria-hidden />
       )}
-      {isExporting ? 'Đang xuất…' : `Xuất Excel bài được phân (${count})`}
+      {isExporting ? 'Đang xuất…' : `Xuất Excel bài chấm (${count})`}
     </Button>
   )
 }

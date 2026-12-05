@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import type { z } from 'zod'
 import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
+import { graderScoresText } from '@/features/exam/graderLabel'
 import type { examExportScheduleApiSchema } from './schemas'
 
 export type ExamExportSchedule = z.infer<typeof examExportScheduleApiSchema>
@@ -265,7 +266,7 @@ export function buildExamExportSheets(
         sub?.totalScore ?? null,
         sub?.passScore ?? null,
         sub?.outcome ? OUTCOME_LABEL[sub.outcome] : '',
-        sub?.assignedGraderName ?? '',
+        sub ? graderScoresText(sub.graderScores) : '',
         sub?.graderName ?? '',
         excelDateTime(sub?.gradedAt),
         text(sub?.graderNote),
@@ -358,7 +359,7 @@ export function buildExamExportSheets(
         { header: 'Điểm', width: 8, kind: 'decimal', bold: true },
         { header: 'Ngưỡng đạt', width: 9, kind: 'number' },
         { header: 'Kết quả', width: 12, kind: 'center', tone: OUTCOME_TONE },
-        { header: 'Người được phân chấm', width: 22, kind: 'clip' },
+        { header: 'Điểm từng người chấm', width: 34, kind: 'long' },
         { header: 'Người lưu điểm', width: 22, kind: 'clip' },
         { header: 'Ngày chấm', width: 16, kind: 'datetime' },
         { header: 'Nhận xét của người chấm', width: 46, kind: 'long' },
