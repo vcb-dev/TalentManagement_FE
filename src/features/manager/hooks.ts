@@ -393,6 +393,7 @@ export function useCreateClassSchedule() {
         location?: string | null
         isExam?: boolean
         examTeacherUserId?: string | null
+        graderUserIds?: string[]
         examStatus?: string | null
         examPaperIds?: string[]
         durationMinutes?: number
@@ -429,6 +430,7 @@ export function useUpdateClassSchedule() {
         location?: string | null
         isExam?: boolean
         examTeacherUserId?: string | null
+        graderUserIds?: string[]
         examStatus?: string | null
         examPaperIds?: string[]
         durationMinutes?: number

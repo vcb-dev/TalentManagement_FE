@@ -1,5 +1,5 @@
 import { BRAND_BTN_SOLID, BRAND_TEXT } from '@/components/shared/brandButtonStyles'
-import { EmployeeAvatar, OrgUserAvatar } from '@/components/shared/EmployeeAvatar'
+import { OrgUserAvatar } from '@/components/shared/EmployeeAvatar'
 import { FormDialog } from '@/components/shared/FormDialog'
 import { FormSection } from '@/components/shared/FormSection'
 import { Button } from '@/components/ui/button'
@@ -24,17 +24,21 @@ import {
 } from '@/features/exam-papers/criteria'
 import { useExamPapers } from '@/features/exam-papers/hooks'
 import { ClassMembersScoresModal } from '@/features/manager/components/ClassMembersScoresModal'
+import { ExamGradersPicker, type GraderOption } from './ExamGradersPicker'
 import {
   useAllExams,
   useCreateClassSchedule,
   useCreateTeamExam,
   useDeleteClassSchedule,
   useManagerClasses,
-  useTeacherOptions,
   useUpdateClassSchedule,
   useUpdateTeamExam,
 } from '@/features/manager/hooks'
-import { TEAM_EXAM_CLASS_KIND, type managerClassApiSchema } from '@/features/manager/schemas'
+import {
+  TEAM_EXAM_CLASS_KIND,
+  type managerClassApiSchema,
+  type ScheduleGrader,
+} from '@/features/manager/schemas'
 import { formatViDate } from '@/lib/date'
 import {
   examEpochBounds,
@@ -281,6 +285,55 @@ function GradingProgress({ submitted, graded }: { submitted: number; graded: num
 }
 
 /** Số dòng mỗi trang của bảng lịch thi (mockup hiển thị "1 - 10 trong N kết quả"). */
+type ExamGradersSource = {
+  graders: ScheduleGrader[]
+  examTeacherUserId?: string | null
+  examTeacherName?: string | null
+  /** Số bài đã nộp — mỗi người chấm chấm tất cả các bài này. */
+  submittedCount?: number
+}
+
+/** Người chấm của lịch thi; lịch cũ (BE chưa có danh sách) → người chấm duy nhất examTeacher. */
+function gradersOf(e: ExamGradersSource): ScheduleGrader[] {
+  if (e.graders.length > 0) return e.graders
+  return e.examTeacherUserId
+    ? [{ userId: e.examTeacherUserId, name: e.examTeacherName || 'Đã gán', email: '' }]
+    : []
+}
+
+function graderNamesOf(e: ExamGradersSource): string {
+  return gradersOf(e)
+    .map((g) => g.name)
+    .join(', ')
+}
+
+/** Ô "Người chấm": từng người + số bài người đó đã chấm / số bài đã nộp. */
+function GradersSummary({ exam }: { exam: ExamGradersSource }) {
+  const list = gradersOf(exam)
+  if (list.length === 0) {
+    return <p className="mt-0.5 text-sm font-bold text-muted-foreground">Chưa gán</p>
+  }
+  return (
+    <ul className="mt-1 space-y-1">
+      {list.map((g) => (
+        <li key={g.userId} className="flex items-center justify-between gap-2 text-sm">
+          <span className="min-w-0 truncate font-bold text-foreground" title={g.email || g.name}>
+            {g.name}
+          </span>
+          {g.gradedCount !== undefined && exam.submittedCount !== undefined ? (
+            <span
+              className="shrink-0 rounded-md bg-card px-1.5 text-xs font-semibold tabular-nums text-muted-foreground"
+              title={`Đã chấm ${g.gradedCount} / ${exam.submittedCount} bài đã nộp`}
+            >
+              {g.gradedCount}/{exam.submittedCount} bài
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 const EXAM_PAGE_SIZE = 10
 
 interface ScoresModalTarget {
@@ -462,7 +515,7 @@ export function ManagerExamScheduleScreen() {
           durationMinutes: durationMinutes ?? null,
           statusLabel: badge.label,
           location: e.location ?? null,
-          graderName: e.examTeacherName || null,
+          graderName: graderNamesOf(e) || null,
           paperCodes: (e.examPaperIds ?? [])
             .map((id) => paperById.get(id)?.code)
             .filter(Boolean)
@@ -527,29 +580,17 @@ export function ManagerExamScheduleScreen() {
   }
 
   const examForm = useForm<{
-    examTeacherQuery: string
     topic: string
   }>({
     defaultValues: {
-      examTeacherQuery: '',
       topic: 'Kỳ thi năng lực',
     },
   })
 
-  const { setValue: setExamValue, watch: watchExam, reset: resetExamForm } = examForm
-  const watchedExamTeacherQuery = watchExam('examTeacherQuery')
+  const { reset: resetExamForm } = examForm
 
-  const [debouncedExamTeacherQuery, setDebouncedExamTeacherQuery] = useState('')
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedExamTeacherQuery(watchedExamTeacherQuery), 500)
-    return () => clearTimeout(t)
-  }, [watchedExamTeacherQuery])
-
-  const [examTeacher, setExamTeacher] = useState<{
-    userId: string
-    name: string
-    email: string
-  } | null>(null)
+  /** Người chấm của lịch thi (nhiều người) — mỗi người chấm mọi bài, điểm = trung bình. */
+  const [graders, setGraders] = useState<GraderOption[]>([])
 
   const classGroups = useMemo(() => {
     // Lớp ẩn của lịch thi theo team không chọn được như lớp học.
@@ -574,8 +615,6 @@ export function ManagerExamScheduleScreen() {
 
   const modalClass = classes.find((c) => c.id === examModalClassId) ?? null
   const isTapSuClass = modalClass?.levelFrom === 'tap_su' && modalClass?.levelTo === 'biet_viec'
-  const { data: examTeacherOptions = [], isFetching: fetchingExamTeachers } =
-    useTeacherOptions(debouncedExamTeacherQuery)
 
   const createSchedule = useCreateClassSchedule()
   const updateSchedule = useUpdateClassSchedule()
@@ -590,6 +629,7 @@ export function ManagerExamScheduleScreen() {
   const editingTeamExam = editingScheduleId
     ? exams.find((e) => e.id === editingScheduleId && e.classKind === TEAM_EXAM_CLASS_KIND)
     : undefined
+  const editingExam = editingScheduleId ? exams.find((e) => e.id === editingScheduleId) : undefined
 
   const openExamModal = (classId?: string, scheduleId?: string) => {
     setExamModalClassId(classId ?? null)
@@ -606,9 +646,9 @@ export function ManagerExamScheduleScreen() {
           setSelectedTeamIds(schedule.targetTeams.map((t) => t.id))
         }
         resetExamForm({
-          examTeacherQuery: '', // will set below
           topic: schedule.topic,
         })
+        setGraders(gradersOf(schedule))
         const t = toExamTimelineRow(schedule)
         const w = examWindowFor(schedule)
         setExamWindowDraft({
@@ -620,15 +660,12 @@ export function ManagerExamScheduleScreen() {
         setDurationInput(String(w.durationMinutes))
         setSelectedPaperIds(schedule.examPaperIds ?? [])
         setCriteriaWeights(extractCriteriaWeights(t.examQuestions))
-        // Find teacher info if possible
-        // (Teacher info might not be in the schedule object, but we have examTeacherUserId)
       }
     } else {
       resetExamForm({
-        examTeacherQuery: '',
         topic: 'Kỳ thi năng lực',
       })
-      setExamTeacher(null)
+      setGraders([])
       setExamWindowDraft(EMPTY_EXAM_WINDOW)
       setDurationInput('120')
       setSelectedPaperIds([])
@@ -643,7 +680,7 @@ export function ManagerExamScheduleScreen() {
     setExamModalClassId(null)
     setEditingScheduleId(null)
     resetExamForm()
-    setExamTeacher(null)
+    setGraders([])
     setExamWindowDraft(EMPTY_EXAM_WINDOW)
     setDurationInput('120')
     setSelectedPaperIds([])
@@ -662,12 +699,14 @@ export function ManagerExamScheduleScreen() {
       return
     }
 
-    const finalTeacher = !isTeamTarget && isTapSuClass ? (modalClass?.teacher ?? null) : examTeacher
-    if (!finalTeacher && !editingScheduleId) {
+    // Lớp Tập sự: chỉ giáo viên phụ trách được chấm → danh sách người chấm = giáo viên đó.
+    const tapSuTeacher = !isTeamTarget && isTapSuClass ? (modalClass?.teacher ?? null) : null
+    const finalGraders = tapSuTeacher ? [tapSuTeacher] : graders
+    if (finalGraders.length === 0) {
       toast.error(
         !isTeamTarget && isTapSuClass
           ? 'Lớp tập sự chưa có giáo viên phụ trách để tự động gán người chấm'
-          : 'Vui lòng chọn giáo viên phụ trách (đồng thời là người chấm thi)'
+          : 'Vui lòng chọn ít nhất 1 người chấm thi'
       )
       return
     }
@@ -690,7 +729,9 @@ export function ManagerExamScheduleScreen() {
       endDateIso: examWindowDraft.closeDate,
       topic: topic || 'Kỳ thi năng lực',
       isExam: true,
-      examTeacherUserId: finalTeacher?.userId,
+      // Người đầu tiên giữ ở examTeacherUserId cho các màn cũ; mọi người trong graderUserIds chấm mọi bài.
+      examTeacherUserId: finalGraders[0]?.userId ?? null,
+      graderUserIds: finalGraders.map((g) => g.userId),
       examStatus: 'open',
       durationMinutes: durationMin,
       examPaperIds: selectedPaperIds,
@@ -914,9 +955,7 @@ export function ManagerExamScheduleScreen() {
                       <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
                         Người chấm
                       </p>
-                      <p className="mt-0.5 break-words text-sm font-bold text-foreground">
-                        {e.examTeacherName || (e.examTeacherUserId ? 'Đã gán' : 'Chưa gán')}
-                      </p>
+                      <GradersSummary exam={e} />
                     </div>
                     <div className="rounded-lg bg-muted/40 px-3 py-2">
                       <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
@@ -1006,16 +1045,16 @@ export function ManagerExamScheduleScreen() {
             <table className="w-full table-fixed border-collapse text-left">
               <thead>
                 <tr className="border-b border-border bg-muted/30">
-                  <th className="w-[24%] max-w-[300px] px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <th className="w-[22%] max-w-[300px] px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Tên lớp & Kỳ thi
                   </th>
-                  <th className="w-[18%] px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <th className="w-[17%] px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Thời gian
                   </th>
-                  <th className="w-[16%] px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <th className="w-[19%] px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Người chấm
                   </th>
-                  <th className="w-[16%] px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <th className="w-[15%] px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Đề thi & Tình trạng
                   </th>
                   <th className="w-[14%] px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -1041,7 +1080,7 @@ export function ManagerExamScheduleScreen() {
                   pagedExams.map((e) => {
                     const { w, durationMinutes, badge } = windowOf(e)
                     const isReflectionRow = durationMinutes == null
-                    const graderName = e.examTeacherName || (e.examTeacherUserId ? 'Đã gán' : null)
+                    const graders = gradersOf(e)
 
                     return (
                       <tr key={e.id} className="transition-colors hover:bg-muted/20">
@@ -1080,16 +1119,31 @@ export function ManagerExamScheduleScreen() {
                           />
                         </td>
                         <td className="px-4 py-3">
-                          {graderName ? (
-                            <div className="flex items-center gap-2">
-                              <OrgUserAvatar
-                                name={graderName}
-                                className="h-6 w-6 text-[10px] ring-0"
-                              />
-                              <span className="text-sm font-medium text-foreground">
-                                {graderName}
-                              </span>
-                            </div>
+                          {graders.length > 0 ? (
+                            <ul className="space-y-1">
+                              {graders.map((g) => (
+                                <li key={g.userId} className="flex items-center gap-2">
+                                  <OrgUserAvatar
+                                    name={g.name}
+                                    className="h-6 w-6 shrink-0 text-[10px] ring-0"
+                                  />
+                                  <span
+                                    className="min-w-0 flex-1 break-words text-sm font-medium leading-tight text-foreground"
+                                    title={g.email || g.name}
+                                  >
+                                    {g.name}
+                                  </span>
+                                  {g.gradedCount !== undefined ? (
+                                    <span
+                                      className="shrink-0 text-xs tabular-nums text-muted-foreground"
+                                      title={`Đã chấm ${g.gradedCount} / ${e.submittedCount} bài đã nộp`}
+                                    >
+                                      {g.gradedCount}/{e.submittedCount}
+                                    </span>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
                           ) : (
                             <div className="flex items-center gap-1.5 text-sm italic text-muted-foreground">
                               <UserX className="h-4 w-4 shrink-0" />
@@ -1358,87 +1412,21 @@ export function ManagerExamScheduleScreen() {
           </FormSection>
 
           <FormSection title="Chấm thi">
-            {!editingScheduleId ? (
+            {examTarget === 'class' && isTapSuClass ? (
               <div className="space-y-1.5">
-                <label htmlFor="exam-teacher" className={FIELD_LABEL}>
-                  Người chấm thi
-                </label>
-                {examTarget === 'class' && isTapSuClass ? (
-                  <p className="rounded-xl border border-warning/30 bg-warning-muted/60 px-3 py-2.5 text-sm text-foreground">
-                    Lớp Tập sự tự gán giáo viên phụ trách:{' '}
-                    <span className="font-semibold">{modalClass?.teacher?.name || '—'}</span>
-                  </p>
-                ) : examTeacher ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-button/30 bg-button/5 px-3 py-2">
-                    <EmployeeAvatar
-                      name={examTeacher.name}
-                      className="size-8 shadow-none ring-0"
-                      fallbackClassName="bg-button/10 text-button"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-foreground">
-                        {examTeacher.name}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">{examTeacher.email}</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 min-h-8 rounded-lg px-3 text-muted-foreground"
-                      onClick={() => {
-                        setExamTeacher(null)
-                        setExamValue('examTeacherQuery', '')
-                      }}
-                    >
-                      Đổi
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="exam-teacher"
-                      value={watchedExamTeacherQuery}
-                      onChange={(e) => setExamValue('examTeacherQuery', e.target.value)}
-                      placeholder="Gõ tên hoặc email giáo viên..."
-                      autoComplete="off"
-                      className="h-10 rounded-xl pl-9"
-                    />
-                    {watchedExamTeacherQuery.trim().length > 0 ? (
-                      <div className="absolute z-50 mt-1.5 max-h-56 w-full overflow-auto rounded-xl border border-border bg-card p-1.5 shadow-xl">
-                        {fetchingExamTeachers ? (
-                          <div className="flex items-center justify-center py-4">
-                            <Loader2 className="h-4 w-4 animate-spin text-button" />
-                          </div>
-                        ) : examTeacherOptions.length === 0 ? (
-                          <p className="px-3 py-2.5 text-sm text-muted-foreground">
-                            Không tìm thấy giáo viên phù hợp.
-                          </p>
-                        ) : (
-                          examTeacherOptions.map((opt) => (
-                            <button
-                              key={opt.userId}
-                              type="button"
-                              className="flex w-full flex-col items-start rounded-lg px-3 py-2 text-left hover:bg-button/10 focus-visible:bg-button/10 focus-visible:outline-none"
-                              onClick={() => {
-                                setExamTeacher(opt)
-                                setExamValue('examTeacherQuery', opt.name)
-                              }}
-                            >
-                              <span className="text-sm font-semibold text-foreground">
-                                {opt.name}
-                              </span>
-                              <span className="text-xs text-muted-foreground">{opt.email}</span>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                )}
+                <p className={FIELD_LABEL}>Người chấm thi</p>
+                <p className="rounded-xl border border-warning/30 bg-warning-muted/60 px-3 py-2.5 text-sm text-foreground">
+                  Lớp Tập sự tự gán giáo viên phụ trách:{' '}
+                  <span className="font-semibold">{modalClass?.teacher?.name || '—'}</span>
+                </p>
               </div>
-            ) : null}
+            ) : (
+              <ExamGradersPicker
+                value={graders}
+                onChange={setGraders}
+                submittedCount={editingExam?.submittedCount ?? 0}
+              />
+            )}
             <div className="space-y-2">
               <div>
                 <p className={FIELD_LABEL}>Thang điểm tự luận</p>

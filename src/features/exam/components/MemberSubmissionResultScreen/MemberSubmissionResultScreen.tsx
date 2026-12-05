@@ -8,7 +8,14 @@ import { useSubmission } from '@/features/exam/hooks'
 import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
 import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
 import { getSubmissionQuestions, sortAnswerEntries } from '@/features/exam/questionStems'
-import { formatPoints, formatTotalScore, MAX_QUESTION_POINTS } from '@/features/exam-papers/scoring'
+import { graderDisplay } from '@/features/exam/graderLabel'
+import { displayPersonName } from '@/features/manager/gradingDisplay'
+import {
+  examPaperMaxPoints,
+  formatPoints,
+  formatTotalScore,
+  MAX_QUESTION_POINTS,
+} from '@/features/exam-papers/scoring'
 import { extractCriteriaWeights } from '@/lib/examScheduleTime'
 
 const RUBRIC_CRITERIA = [
@@ -132,7 +139,7 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
     paperQuestionList.length > 0
       ? paperQuestionList.map((q) => [q.id, answersObj[q.id] ?? ''])
       : answeredEntries
-  // Đề tắt thang tiêu chí: mỗi câu chấm điểm /10 + nhận xét, điểm tổng thang 10
+  // Đề tắt thang tiêu chí: mỗi câu chấm điểm /10 + nhận xét, điểm bài = tổng điểm các câu
   const pointsMode = submission.examPaper?.useCriteriaScale === false
   const grades =
     (submission.grades as Record<string, { criteria: string[]; score: number; note?: string }>) ||
@@ -145,6 +152,16 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
   )
   const rubricGradesObj = (submission?.grades as any)?.rubric_reading || {}
 
+  const grader = graderDisplay(submission)
+  // Lịch có nhiều người chấm: điểm bài = trung bình → hiện thêm điểm + nhận xét (có tên) từng người.
+  const graderScores = submission.graderScores.filter((g) => g.status === 'done')
+  const multiGraders = graderScores.length > 1
+  const formatGraderTotal = (total: number | null) =>
+    formatTotalScore(
+      total,
+      submission.examPaper?.useCriteriaScale ?? true,
+      examPaperMaxPoints(submission.examPaper)
+    )
   const formattedDate = new Date(submission.createdAt).toLocaleString('vi-VN', {
     day: '2-digit',
     month: '2-digit',
@@ -287,12 +304,38 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                                 Đánh giá
                               </span>
                               <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-sm font-bold text-primary">
+                                {multiGraders && !isAutoGraded ? 'TB ' : ''}
                                 {pointsMode
                                   ? `${formatPoints(questionGrade.score)}/${formatPoints(maxPoints)} điểm`
-                                  : `${questionGrade.score}%`}
+                                  : `${formatPoints(questionGrade.score)}%`}
                               </span>
                             </div>
-                            {!isAutoGraded && !pointsMode && (
+                            {multiGraders && !isAutoGraded && (
+                              <ul className="space-y-1 text-sm">
+                                {graderScores.map((g) => {
+                                  const own = (
+                                    g.grades as Record<string, { score?: unknown }> | null
+                                  )?.[qId]
+                                  if (typeof own?.score !== 'number') return null
+                                  return (
+                                    <li
+                                      key={g.graderUserId}
+                                      className="flex items-center justify-between gap-3"
+                                    >
+                                      <span className="text-muted-foreground">
+                                        {displayPersonName(g.graderName ?? 'Người chấm')}
+                                      </span>
+                                      <span className="font-semibold tabular-nums text-foreground">
+                                        {pointsMode
+                                          ? `${formatPoints(own.score)}/${formatPoints(maxPoints)}`
+                                          : `${formatPoints(own.score)}%`}
+                                      </span>
+                                    </li>
+                                  )
+                                })}
+                              </ul>
+                            )}
+                            {!isAutoGraded && !pointsMode && !multiGraders && (
                               <div className="flex flex-wrap gap-4">
                                 {ESSAY_CRITERIA.map((c) => (
                                   <label
@@ -420,15 +463,49 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
             {submission.status === 'done' && (
               <div className="rounded-xl border border-primary/20 bg-card p-5 shadow-sm">
                 <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-primary">
-                  Nhận xét của người chấm
+                  {multiGraders
+                    ? 'Điểm và nhận xét của từng người chấm'
+                    : 'Nhận xét của người chấm'}
                 </h2>
-                <div className="min-h-[100px] w-full whitespace-pre-wrap rounded-lg border border-border bg-muted/20 p-4 text-sm font-bold text-foreground">
-                  {submission.graderNote || (
-                    <span className="italic text-muted-foreground">
-                      Không có nhận xét chi tiết.
-                    </span>
-                  )}
-                </div>
+                {multiGraders ? (
+                  <div className="space-y-3">
+                    <ul className="divide-y divide-border rounded-lg border border-border bg-muted/20">
+                      {graderScores.map((g) => (
+                        <li key={g.graderUserId} className="p-4">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <span className="text-sm font-bold text-foreground">
+                              {displayPersonName(g.graderName ?? 'Người chấm')}
+                            </span>
+                            <span className="text-sm font-bold tabular-nums text-primary">
+                              {formatGraderTotal(g.totalScore)}
+                            </span>
+                          </div>
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">
+                            {g.note?.trim() || (
+                              <span className="italic text-muted-foreground">
+                                Không có nhận xét chung.
+                              </span>
+                            )}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-sm text-muted-foreground">
+                      Điểm của bài là trung bình cộng điểm của {graderScores.length} người chấm:{' '}
+                      <span className="font-bold text-foreground">
+                        {formatGraderTotal(submission.totalScore ?? null)}
+                      </span>
+                    </p>
+                  </div>
+                ) : (
+                  <div className="min-h-[100px] w-full whitespace-pre-wrap rounded-lg border border-border bg-muted/20 p-4 text-sm font-bold text-foreground">
+                    {submission.graderNote || (
+                      <span className="italic text-muted-foreground">
+                        Không có nhận xét chi tiết.
+                      </span>
+                    )}
+                  </div>
+                )}
                 {submission.gradedAt && (
                   <p className="mt-4 text-xs text-muted-foreground">
                     Đã chấm lúc:{' '}
@@ -466,14 +543,17 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                 </div>
                 <div className="my-2 h-px w-full bg-border" />
                 <div className="flex items-center justify-between">
-                  <span className="font-medium text-foreground">Tổng điểm trung bình</span>
+                  <span className="font-medium text-foreground">
+                    {pointsMode ? 'Tổng điểm' : 'Tổng điểm trung bình'}
+                  </span>
                   <span className="text-lg font-bold text-primary">
                     {submission.totalScore != null
                       ? gradingType === 'rubric_reading'
                         ? `${submission.totalScore}đ`
                         : formatTotalScore(
                             submission.totalScore,
-                            submission.examPaper?.useCriteriaScale
+                            submission.examPaper?.useCriteriaScale,
+                            examPaperMaxPoints(submission.examPaper)
                           )
                       : '—'}
                   </span>
@@ -498,6 +578,17 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                         : 'Chờ chấm'}
                   </span>
                 </div>
+                {grader.name ? (
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="shrink-0 text-muted-foreground">Người chấm</span>
+                    <span className="text-right">
+                      <span className="block font-semibold text-foreground">{grader.name}</span>
+                      {grader.note ? (
+                        <span className="block text-xs text-muted-foreground">{grader.note}</span>
+                      ) : null}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

@@ -194,6 +194,10 @@ function PaperBuilderForm({
   const draft = toDraft(initial.questions, initial.useCriteriaScale)
   const [mcq, setMcq] = useState<McqDraft[]>(draft.mcq)
   const [essay, setEssay] = useState<EssayDraft[]>(draft.essay)
+  // Đề chấm theo điểm: điểm bài = tổng điểm các câu → ngưỡng đạt tính trên tổng điểm tối đa này.
+  const maxPoints =
+    essay.length * MAX_QUESTION_POINTS +
+    mcq.reduce((sum, q) => sum + (Number.isFinite(q.points) ? Math.max(0, q.points) : 0), 0)
 
   const updateMcq = (index: number, patch: Partial<McqDraft>) => {
     setMcq((prev) => prev.map((q, i) => (i === index ? { ...q, ...patch } : q)))
@@ -220,11 +224,12 @@ function PaperBuilderForm({
       toast.error('Đề thi cần ít nhất 1 câu hỏi (trắc nghiệm hoặc tự luận)')
       return
     }
-    if (!Number.isInteger(passScore) || passScore < 0 || passScore > 100) {
+    const passMax = useCriteriaScale ? 100 : maxPoints
+    if (!Number.isInteger(passScore) || passScore < 0 || passScore > passMax) {
       toast.error(
         useCriteriaScale
           ? 'Ngưỡng điểm đạt phải là số nguyên từ 0 đến 100'
-          : `Ngưỡng điểm đạt phải từ 0 đến ${MAX_QUESTION_POINTS}`
+          : `Ngưỡng điểm đạt phải là số nguyên từ 0 đến ${passMax} (tổng điểm tối đa của đề)`
       )
       return
     }
@@ -387,17 +392,18 @@ function PaperBuilderForm({
               <span className="block text-xs leading-relaxed text-muted-foreground">
                 {useCriteriaScale
                   ? 'Câu tự luận chấm theo % của 3 tiêu chí (Đúng lý thuyết, Ví dụ thực tế, Trình bày); điểm bài tính theo %.'
-                  : `Đang tắt — đề thông thường: mỗi câu tối đa ${MAX_QUESTION_POINTS} điểm và có nhận xét riêng, câu trắc nghiệm đúng được điểm của câu; điểm bài = trung bình cộng các câu.`}
+                  : `Đang tắt — đề thông thường: mỗi câu tối đa ${MAX_QUESTION_POINTS} điểm và có nhận xét riêng, câu trắc nghiệm đúng được điểm của câu; điểm bài = tổng điểm các câu.`}
               </span>
             </span>
           </label>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {/* key theo chế độ: đổi chế độ thì ô nhập hiển thị lại theo đơn vị mới (% ↔ /10) */}
+            {/* key theo chế độ: đổi chế độ thì ô nhập hiển thị lại theo đơn vị mới (% ↔ điểm) */}
             <PassScoreField
               key={String(useCriteriaScale)}
               value={passScore}
               onChange={setPassScore}
               useCriteriaScale={useCriteriaScale}
+              maxPoints={maxPoints}
             />
             <label
               htmlFor="paper-active"
@@ -610,46 +616,48 @@ function PaperBuilderForm({
 }
 
 /**
- * Ngưỡng đạt luôn lưu 0–100 (so với total_score). Đề chấm theo điểm nhập theo thang 10
- * (8 hoặc 7,5) rồi quy ×10; giữ chuỗi đang gõ để gõ được "7," / "7.5".
+ * Ngưỡng đạt so trực tiếp với total_score: thang tiêu chí là % (0–100); đề chấm theo điểm là
+ * tổng điểm tối thiểu (0 – tổng điểm tối đa của đề). Luôn là số nguyên.
  */
 function PassScoreField({
   value,
   onChange,
   useCriteriaScale,
+  maxPoints,
 }: {
   value: number
   onChange: (value: number) => void
   useCriteriaScale: boolean
+  maxPoints: number
 }) {
-  const toText = (v: number) => (useCriteriaScale ? String(v) : formatPoints(v / 10))
+  const toText = (v: number) => String(v)
   const [text, setText] = useState(() => toText(value))
 
   return (
     <Field label="Ngưỡng điểm đạt" htmlFor="paper-pass-score">
-      <div className="relative w-32">
+      <div className="relative w-36">
         <Input
           id="paper-pass-score"
-          inputMode={useCriteriaScale ? 'numeric' : 'decimal'}
+          inputMode="numeric"
           value={text}
           onChange={(e) => {
             const next = e.target.value
             setText(next)
             const n = Number(next.trim().replace(',', '.'))
             if (next.trim() === '' || !Number.isFinite(n)) return
-            onChange(useCriteriaScale ? Math.round(n) : Math.round(n * 10))
+            onChange(Math.round(n))
           }}
           onBlur={() => setText(toText(value))}
-          className="h-10 rounded-xl pr-10 text-sm font-semibold tabular-nums"
+          className="h-10 rounded-xl pr-14 text-sm font-semibold tabular-nums"
         />
         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
-          {useCriteriaScale ? '%' : `/ ${MAX_QUESTION_POINTS}`}
+          {useCriteriaScale ? '%' : `/ ${formatPoints(maxPoints)}`}
         </span>
       </div>
       <p className="text-xs text-muted-foreground">
         {useCriteriaScale
           ? 'Chấm xong đạt từ ngưỡng này sẽ tự được đánh giá "Đạt".'
-          : 'Điểm tổng (thang 10) đạt từ ngưỡng này sẽ tự được đánh giá "Đạt".'}
+          : `Tổng điểm các câu (tối đa ${formatPoints(maxPoints)}) đạt từ ngưỡng này sẽ tự được đánh giá "Đạt".`}
       </p>
     </Field>
   )

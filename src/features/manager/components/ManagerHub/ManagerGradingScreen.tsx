@@ -1,6 +1,5 @@
 import { CustomSelect } from '@/components/shared/CustomSelect'
 import { DialogCustom } from '@/components/shared/DialogCustom/DialogCustom'
-import { PAGE_HEADER_DESCRIPTION } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { useManagerSubmissions } from '@/features/exam/hooks'
 import { useGetFeedback } from '@/features/learning-path/hooks'
@@ -23,10 +22,12 @@ import {
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth.store'
 import { useNavigate } from '@tanstack/react-router'
-import { Loader2, School, Users } from 'lucide-react'
+import { Loader2, MessageSquareText, School, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { ExportAssignedGradingButton } from '@/features/exam/components/ExportAssignedGradingButton'
 import type { z } from 'zod'
-import { formatTotalScore } from '@/features/exam-papers/scoring'
+import { examPaperMaxPoints, formatTotalScore } from '@/features/exam-papers/scoring'
+import { GraderChips, GradingProgressCell, GradingScopeSummary } from './GradingRowParts'
 import { ManagerScreenLayout } from './ManagerScreenLayout'
 
 /** BOD/HR/MANAGER chấm chéo toàn hệ thống — không giới hạn theo lớp/lịch được gán. */
@@ -104,7 +105,8 @@ type FlatRow = {
   className: string
   classId: string
   scheduleId?: string
-  teacherName: string
+  /** Người chấm của lịch thi (nhiều người: mỗi người chấm mọi bài). */
+  graderNames: string[]
   status: ManagerClassRow['status']
   dateIso?: string
   startTime?: string
@@ -125,13 +127,6 @@ type FlatRow = {
   teamNames: string[]
 }
 
-/** Dòng phụ dưới tên kỳ thi: lớp học, hoặc phòng ban + team với lịch thi theo team. */
-function rowScopeLabel(row: FlatRow): string {
-  if (!row.isTeamExam) return `Lớp: ${row.className}`
-  const departments = row.departments.length > 0 ? row.departments.join(', ') : '—'
-  return `Phòng ban: ${departments} · Team: ${row.teamNames.join(', ') || '—'}`
-}
-
 /** Thông tin team/phòng ban của lớp — dùng cho lọc theo phòng ban. */
 function teamInfo(c: ManagerClassRow): Pick<FlatRow, 'isTeamExam' | 'departments' | 'teamNames'> {
   const isTeamExam = c.kind === TEAM_EXAM_CLASS_KIND
@@ -141,6 +136,58 @@ function teamInfo(c: ManagerClassRow): Pick<FlatRow, 'isTeamExam' | 'departments
     departments: [...new Set(teams.map((t) => t.departmentName).filter((d): d is string => !!d))],
     teamNames: teams.map((t) => t.name),
   }
+}
+
+/** Ngày thi (đậm) + khung giờ (nhạt). */
+function ScheduleTime({ row, align }: { row: FlatRow; align: 'start' | 'center' }) {
+  if (!row.dateIso) return <span className="text-xs text-muted-foreground">—</span>
+  return (
+    <div
+      className={cn(
+        'flex flex-col gap-0.5 whitespace-nowrap',
+        align === 'center' ? 'items-center' : 'items-start'
+      )}
+    >
+      <span className="text-sm font-semibold tabular-nums text-foreground">
+        {formatRowDateRange(row.dateIso, row.endDateIso)}
+      </span>
+      {row.startTime && row.endTime ? (
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {row.startTime} – {row.endTime}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+/** "Chấm thi" (còn bài cần chấm) hoặc "Xem bài đã chấm" (đã chấm hết). */
+function GradeButton({
+  row,
+  onClick,
+  className,
+}: {
+  row: FlatRow
+  onClick: () => void
+  className?: string
+}) {
+  const allGraded = row.total > 0 && row.pending === 0 && row.drafts === 0
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant={allGraded ? 'outline' : 'default'}
+      className={cn(
+        'whitespace-nowrap font-semibold',
+        allGraded
+          ? 'border-[#006C49]/40 text-[#006C49] hover:bg-[#006C49]/5'
+          : 'bg-[#006C49] text-white hover:bg-[#006C49]/90',
+        className
+      )}
+      onClick={onClick}
+    >
+      {allGraded ? 'Xem bài đã chấm' : 'Chấm thi'}
+    </Button>
+  )
 }
 
 const GRADING_TABS: Array<{ value: GradingTab; label: string; icon: typeof School }> = [
@@ -162,7 +209,7 @@ function GradingTabBar({
     <div
       role="tablist"
       aria-label="Loại lịch thi"
-      className="flex w-fit items-center gap-1 rounded-2xl border border-border bg-muted/40 p-1"
+      className="flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-muted/40 p-1"
     >
       {GRADING_TABS.map((t) => {
         const selected = active === t.value
@@ -176,7 +223,7 @@ function GradingTabBar({
             aria-controls="grading-tab-panel"
             onClick={() => onChange(t.value)}
             className={cn(
-              'flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40',
+              'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40',
               selected ? 'bg-[#006C49] text-white' : 'text-muted-foreground hover:text-foreground'
             )}
           >
@@ -203,7 +250,9 @@ export function ManagerGradingScreen() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const { data: classes = [], isLoading } = useManagerClasses()
-  const { data: submissions = [], isLoading: isLoadingSubmissions } = useManagerSubmissions()
+  const { data: submissions = [], isLoading: isLoadingSubmissions } = useManagerSubmissions({
+    mine: true,
+  })
   const seesAllGrading = !!user?.role && SEES_ALL_GRADING_ROLES.includes(user.role)
   const [page, setPage] = useState(1)
   const [tab, setTab] = useState<GradingTab>('class')
@@ -223,6 +272,11 @@ export function ManagerGradingScreen() {
     !!selectedClassId?.length
   )
 
+  // Bài ở các lịch thi mình là người chấm (mỗi người chấm mọi bài) → nút xuất Excel câu hỏi – trả lời.
+  const myAssignedCount = submissions.filter(
+    (s) => !!user?.id && s.graderUserIds.includes(user.id) && s.status !== 'started'
+  ).length
+
   // Total pending across all submissions
   const totalPending = submissions.filter((s) => s.status === 'pending').length
   const totalDone = submissions.filter((s) => s.status === 'done').length
@@ -234,10 +288,13 @@ export function ManagerGradingScreen() {
     type ClassSchedule = NonNullable<ManagerClassRow['schedules']>[number]
     const isClassTeacher = (c: ManagerClassRow) => c.teacher?.userId === user?.id
     const canGradeSchedule = (c: ManagerClassRow, s: ClassSchedule) =>
-      seesAllGrading || isClassTeacher(c) || s.examTeacherUserId === user?.id
+      seesAllGrading ||
+      isClassTeacher(c) ||
+      s.examTeacherUserId === user?.id ||
+      s.graders.some((g) => g.userId === user?.id)
 
     for (const c of classes) {
-      const teacherName = c.teacher?.name || '—'
+      const teacherNames = c.teacher?.name ? [c.teacher.name] : []
       const team = teamInfo(c)
       const examSchedules =
         c.schedules?.filter(
@@ -274,7 +331,7 @@ export function ManagerGradingScreen() {
           topic: 'Kỳ thi (Mặc định lớp)',
           className: c.name,
           classId: c.id,
-          teacherName,
+          graderNames: teacherNames,
           status: c.status,
           dateIso: dateStr,
           startTime: startStr,
@@ -322,7 +379,13 @@ export function ManagerGradingScreen() {
             className: c.name,
             classId: c.id,
             scheduleId: s.id,
-            teacherName: s.examTeacherName || teacherName,
+            // Nhiều người chấm (mỗi người chấm mọi bài) → liệt kê tất cả; lịch cũ → người chấm duy nhất.
+            graderNames:
+              s.graders.length > 0
+                ? s.graders.map((g) => g.name)
+                : s.examTeacherName
+                  ? [s.examTeacherName]
+                  : teacherNames,
             status: c.status,
             dateIso: s.dateIso,
             startTime: s.startTime,
@@ -400,6 +463,12 @@ export function ManagerGradingScreen() {
 
   // Lịch thi có gán đề chuẩn (ExamPaper — tự chấm MCQ, gán ngẫu nhiên) cần màn chấm
   // riêng, khác với màn chấm theo bộ câu hỏi JSON cũ của các lịch thi chưa gán đề chuẩn.
+  const openFeedback = (row: FlatRow) => {
+    setSelectedClassId(row.classId)
+    setSelectedScheduleId(row.scheduleId || null)
+    setShowFeedbackModal(true)
+  }
+
   const gotoGrading = (row: FlatRow) => {
     if (row.usesExamPaperSystem && row.scheduleId) {
       void navigate({
@@ -418,8 +487,9 @@ export function ManagerGradingScreen() {
   return (
     <ManagerScreenLayout hideHubNav hideToolbar>
       <div className="mb-4 flex flex-col gap-4">
-        <div className={cn('min-w-0')}>
-          <h1 className="text-2xl font-bold">Chấm bài thi</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="min-w-0 text-2xl font-bold">Chấm bài thi</h1>
+          {myAssignedCount > 0 ? <ExportAssignedGradingButton count={myAssignedCount} /> : null}
         </div>
 
         {/* Stats summary */}
@@ -493,11 +563,11 @@ export function ManagerGradingScreen() {
         <div>
           <div className="space-y-3 md:hidden">
             {isLoading ? (
-              <div className="rounded-xl border border-primary/15 bg-card px-4 py-8 text-center text-sm text-muted-foreground shadow-[var(--shadow-card)] ring-1 ring-primary/10">
+              <div className="rounded-xl border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground shadow-sm">
                 Đang tải danh sách bài thi...
               </div>
             ) : paginatedRows.length === 0 ? (
-              <div className="rounded-xl border border-primary/15 bg-card px-4 py-10 text-center text-sm text-muted-foreground shadow-[var(--shadow-card)] ring-1 ring-primary/10">
+              <div className="rounded-xl border border-border bg-card px-4 py-10 text-center text-sm text-muted-foreground shadow-sm">
                 {emptyMessage}
               </div>
             ) : (
@@ -506,112 +576,79 @@ export function ManagerGradingScreen() {
                 return (
                   <div
                     key={row.key}
-                    className="space-y-3 rounded-xl border border-primary/15 bg-card p-4 shadow-[var(--shadow-card)] ring-1 ring-primary/10"
+                    className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm"
                   >
-                    <div>
-                      <div className="text-base font-bold uppercase leading-snug text-foreground">
-                        {row.topic}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-[15px] font-semibold leading-snug text-foreground">
+                          {row.topic}
+                        </h3>
+                        <GradingScopeSummary {...row} />
                       </div>
-                      <div className="mt-1 text-xs font-medium text-primary">
-                        {rowScopeLabel(row)}
-                      </div>
-                    </div>
-                    <p className="text-sm text-foreground">
-                      <span className="font-semibold text-muted-foreground">Giáo viên chấm: </span>
-                      {row.teacherName}
-                    </p>
-                    <div>
-                      <p className="text-xs font-semibold text-muted-foreground">Thời gian thi</p>
-                      {row.dateIso ? (
-                        <div className="mt-1">
-                          <p className="text-sm font-bold text-foreground">
-                            {formatRowDateRange(row.dateIso, row.endDateIso)}
-                          </p>
-                          {row.startTime && row.endTime ? (
-                            <p className="text-xs text-muted-foreground">
-                              {row.startTime} — {row.endTime}
-                            </p>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </div>
-                    <div>
                       <span
                         className={cn(
-                          'inline-flex rounded-full px-3 py-1 text-xs font-bold',
+                          'shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold',
                           temp.badgeClass
                         )}
                       >
                         {temp.label}
                       </span>
                     </div>
-                    <div className="text-sm">
-                      {row.total > 0 ? (
-                        <span className="font-medium text-foreground">
-                          {row.total} bài (
-                          {row.pending > 0 ? (
-                            <span className="font-bold text-rose-600">{row.pending} chờ chấm</span>
-                          ) : row.drafts > 0 ? (
-                            <span className="font-bold text-amber-600">Đã lưu bản nháp</span>
-                          ) : (
-                            <span className="font-bold text-emerald-600">Đã chấm hết</span>
-                          )}
-                          )
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">Chưa có bài nộp</span>
-                      )}
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="col-span-2">
+                        <p className="mb-1 text-xs font-medium text-muted-foreground">Người chấm</p>
+                        <GraderChips names={row.graderNames} max={3} />
+                      </div>
+                      <div className="col-span-2">
+                        <p className="mb-1 text-xs font-medium text-muted-foreground">
+                          Thời gian thi
+                        </p>
+                        <ScheduleTime row={row} align="start" />
+                      </div>
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={
-                        row.total > 0 && row.pending === 0 && row.drafts === 0
-                          ? 'outline'
-                          : 'default'
-                      }
-                      className={cn(
-                        'h-10 w-full font-bold',
-                        row.total > 0 && row.pending === 0 && row.drafts === 0
-                          ? 'border-primary text-primary hover:bg-primary/5'
-                          : 'bg-primary text-primary-foreground hover:bg-primary/90'
-                      )}
-                      onClick={() => gotoGrading(row)}
-                    >
-                      {row.total > 0 && row.pending === 0 && row.drafts === 0
-                        ? 'Xem bài chấm thi'
-                        : 'Chấm thi'}
-                    </Button>
+                    <GradingProgressCell {...row} />
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-10 flex-1 font-semibold"
+                        onClick={() => openFeedback(row)}
+                      >
+                        <MessageSquareText className="h-4 w-4" aria-hidden />
+                        Feedback
+                      </Button>
+                      <GradeButton
+                        row={row}
+                        onClick={() => gotoGrading(row)}
+                        className="h-10 flex-1"
+                      />
+                    </div>
                   </div>
                 )
               })
             )}
           </div>
 
-          <div
-            className={cn(
-              'hidden overflow-x-auto rounded-xl border border-primary/15 bg-card shadow-[var(--shadow-card)] ring-1 ring-primary/10 md:block'
-            )}
-          >
-            <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-sm md:block">
+            <table className="w-full min-w-[960px] border-collapse text-left text-sm">
               <thead>
-                <tr className="bg-gradient-to-r from-primary/12 via-teal-500/8 to-violet-500/8">
-                  <th className="px-3 py-3 font-semibold text-primary">
+                <tr className="border-b border-border bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-3 font-semibold">
                     {tab === 'team' ? 'Kỳ thi / Phòng ban' : 'Kỳ thi / Lớp'}
                   </th>
-                  <th className="px-3 py-3 font-semibold">Giáo viên chấm</th>
-                  <th className="px-3 py-3 font-semibold text-center">Thời gian thi</th>
-                  <th className="px-3 py-3 font-semibold text-center whitespace-nowrap">
-                    Trạng thái thi
+                  <th className="w-[220px] px-3 py-3 font-semibold">Người chấm</th>
+                  <th className="px-3 py-3 font-semibold">Thời gian thi</th>
+                  <th className="whitespace-nowrap px-3 py-3 text-center font-semibold">
+                    Trạng thái
                   </th>
-                  <th className="px-3 py-3 font-semibold">Bài thi đã nộp</th>
-                  <th className="px-3 py-3 font-semibold">Feedback</th>
-                  <th className="px-3 py-3 text-right font-semibold">Thao tác</th>
+                  <th className="w-[210px] px-3 py-3 font-semibold">Tiến độ chấm</th>
+                  <th className="px-4 py-3 text-right font-semibold">
+                    <span className="sr-only">Thao tác</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-border/70">
                 {isLoading ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
@@ -631,39 +668,23 @@ export function ManagerGradingScreen() {
                   paginatedRows.map((row) => {
                     const temp = getTemporalStatus(row)
                     return (
-                      <tr
-                        key={row.key}
-                        className="border-t border-border/80 bg-card transition-colors hover:bg-muted/25"
-                      >
-                        <td className="px-3 py-4">
-                          <div className="font-bold text-foreground text-base uppercase">
+                      <tr key={row.key} className="align-top transition-colors hover:bg-muted/25">
+                        <td className="max-w-[420px] px-4 py-4">
+                          <div className="text-[15px] font-semibold leading-snug text-foreground">
                             {row.topic}
                           </div>
-                          <div className="text-xs font-medium text-primary">
-                            {rowScopeLabel(row)}
-                          </div>
+                          <GradingScopeSummary {...row} />
                         </td>
-                        <td className="px-3 py-4 text-foreground">{row.teacherName}</td>
-                        <td className="px-3 py-4 text-center">
-                          {row.dateIso ? (
-                            <div className="flex flex-col items-center gap-0.5 whitespace-nowrap">
-                              <span className="text-xs font-bold text-foreground">
-                                {formatRowDateRange(row.dateIso, row.endDateIso)}
-                              </span>
-                              {row.startTime && row.endTime ? (
-                                <span className="text-xs font-medium text-muted-foreground">
-                                  {row.startTime} — {row.endTime}
-                                </span>
-                              ) : null}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
+                        <td className="px-3 py-4">
+                          <GraderChips names={row.graderNames} />
+                        </td>
+                        <td className="px-3 py-4">
+                          <ScheduleTime row={row} align="start" />
                         </td>
                         <td className="px-3 py-4 text-center">
                           <span
                             className={cn(
-                              'inline-flex rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap',
+                              'inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold',
                               temp.badgeClass
                             )}
                           >
@@ -671,60 +692,22 @@ export function ManagerGradingScreen() {
                           </span>
                         </td>
                         <td className="px-3 py-4">
-                          {row.total > 0 ? (
-                            <span className="text-foreground font-medium whitespace-nowrap">
-                              {row.total} bài ({' '}
-                              {row.pending > 0 ? (
-                                <span className="font-bold text-rose-600">
-                                  {row.pending} chờ chấm
-                                </span>
-                              ) : row.drafts > 0 ? (
-                                <span className="text-amber-600 font-bold">Đã lưu bản nháp</span>
-                              ) : (
-                                <span className="text-emerald-600 font-bold">Đã chấm hết</span>
-                              )}{' '}
-                              )
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground">Chưa có bài nộp</span>
-                          )}
+                          <GradingProgressCell {...row} />
                         </td>
-                        <td className="px-3 py-4">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            className="font-bold whitespace-nowrap"
-                            onClick={() => {
-                              setSelectedClassId(row.classId)
-                              setSelectedScheduleId(row.scheduleId || null)
-                              setShowFeedbackModal(true)
-                            }}
-                          >
-                            Xem feedback
-                          </Button>
-                        </td>
-                        <td className="px-3 py-4 text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                              row.total > 0 && row.pending === 0 && row.drafts === 0
-                                ? 'outline'
-                                : 'default'
-                            }
-                            className={cn(
-                              'font-bold whitespace-nowrap',
-                              row.total > 0 && row.pending === 0 && row.drafts === 0
-                                ? 'border-[#006C49] text-[#006C49] hover:bg-[#006C49]/5'
-                                : 'bg-[#006C49] hover:bg-[#006C49]/90 text-white'
-                            )}
-                            onClick={() => gotoGrading(row)}
-                          >
-                            {row.total > 0 && row.pending === 0 && row.drafts === 0
-                              ? 'Xem bài chấm thi'
-                              : 'Chấm thi'}
-                          </Button>
+                        <td className="px-4 py-4">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="whitespace-nowrap font-semibold text-muted-foreground hover:text-foreground"
+                              onClick={() => openFeedback(row)}
+                            >
+                              <MessageSquareText className="h-4 w-4" aria-hidden />
+                              Feedback
+                            </Button>
+                            <GradeButton row={row} onClick={() => gotoGrading(row)} />
+                          </div>
                         </td>
                       </tr>
                     )
@@ -853,7 +836,8 @@ export function ManagerGradingScreen() {
                         <div className="font-semibold">
                           {formatTotalScore(
                             f.submission.totalScore,
-                            f.submission.examPaper?.useCriteriaScale
+                            f.submission.examPaper?.useCriteriaScale,
+                            examPaperMaxPoints(f.submission.examPaper)
                           )}
                         </div>
                       </div>

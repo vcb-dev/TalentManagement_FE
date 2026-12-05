@@ -249,8 +249,14 @@ export const feedbackApiSchema = z.object({
     outcome: z.enum(['DAT', 'BAO_LUU', 'CHO_HOC_LAI', 'CHIA_TAY']).nullable(),
     gradedAt: z.string().datetime().nullable(),
     graderNote: z.string().nullable(),
-    /** null = bộ câu hỏi cũ; useCriteriaScale false = đề chấm thang 10. */
-    examPaper: z.object({ useCriteriaScale: z.boolean() }).nullable().optional(),
+    /** null = bộ câu hỏi cũ; useCriteriaScale false = đề chấm theo điểm (điểm bài = tổng các câu). */
+    examPaper: z
+      .object({
+        useCriteriaScale: z.boolean(),
+        questions: z.array(z.object({ type: z.string(), points: z.number() })).optional(),
+      })
+      .nullable()
+      .optional(),
   }),
   class: z
     .object({

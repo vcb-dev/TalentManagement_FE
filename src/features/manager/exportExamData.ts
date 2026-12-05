@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import type { z } from 'zod'
 import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
+import { graderScoresText } from '@/features/exam/graderLabel'
 import type { examExportScheduleApiSchema } from './schemas'
 
 export type ExamExportSchedule = z.infer<typeof examExportScheduleApiSchema>
@@ -70,9 +71,11 @@ export type ExportSheet = {
   rowGroups: number[]
   /** Dòng tổng cộng dưới bảng (không nằm trong vùng lọc). */
   totals?: CellValue[]
+  /** Số dòng chữ tối đa mỗi dòng bảng (mặc định 5) — sheet cần đọc trọn bài làm thì đặt cao hơn. */
+  maxLines?: number
 }
 
-const SUBMISSION_STATUS_LABEL: Record<ExamExportSubmission['status'], string> = {
+export const SUBMISSION_STATUS_LABEL: Record<ExamExportSubmission['status'], string> = {
   started: 'Đang làm dở',
   pending: 'Chờ chấm',
   grading: 'Đang chấm',
@@ -80,14 +83,14 @@ const SUBMISSION_STATUS_LABEL: Record<ExamExportSubmission['status'], string> = 
 }
 const NOT_STARTED_LABEL = 'Chưa làm bài'
 
-const OUTCOME_LABEL: Record<NonNullable<ExamExportSubmission['outcome']>, string> = {
+export const OUTCOME_LABEL: Record<NonNullable<ExamExportSubmission['outcome']>, string> = {
   DAT: 'Đạt',
   BAO_LUU: 'Bảo lưu',
   CHO_HOC_LAI: 'Chờ học lại',
   CHIA_TAY: 'Chia tay',
 }
 
-const CRITERIA_LABEL = new Map<string, string>(ESSAY_CRITERIA.map((c) => [c.id, c.label]))
+export const CRITERIA_LABEL = new Map<string, string>(ESSAY_CRITERIA.map((c) => [c.id, c.label]))
 
 function toneOf(map: Record<string, Tone>) {
   return (value: CellValue): Tone | null =>
@@ -105,26 +108,26 @@ const EXAM_STATUS_TONE = toneOf({
   'Đang nhận bài': 'info',
   'Hết hạn nộp': 'muted',
 })
-const SUBMISSION_TONE = toneOf({
+export const SUBMISSION_TONE = toneOf({
   'Đã chấm': 'success',
   'Chờ chấm': 'warning',
   'Đang chấm': 'warning',
   'Đang làm dở': 'muted',
   [NOT_STARTED_LABEL]: 'muted',
 })
-const OUTCOME_TONE = toneOf({
+export const OUTCOME_TONE = toneOf({
   Đạt: 'success',
   'Bảo lưu': 'warning',
   'Chờ học lại': 'danger',
   'Chia tay': 'danger',
 })
-const CORRECT_TONE = toneOf({ Đúng: 'success', Sai: 'danger', 'Bỏ trống': 'muted' })
+export const CORRECT_TONE = toneOf({ Đúng: 'success', Sai: 'danger', 'Bỏ trống': 'muted' })
 const MEMBER_TONE = toneOf({ Không: 'muted' })
 
 /** Excel giới hạn 32.767 ký tự mỗi ô — cắt bớt bài làm quá dài thay vì làm hỏng file. */
 const MAX_CELL_TEXT = 32_000
 
-function text(value: string | null | undefined): string {
+export function text(value: string | null | undefined): string {
   const v = (value ?? '').trim()
   return v.length > MAX_CELL_TEXT ? `${v.slice(0, MAX_CELL_TEXT)}… (đã cắt bớt)` : v
 }
@@ -263,6 +266,7 @@ export function buildExamExportSheets(
         sub?.totalScore ?? null,
         sub?.passScore ?? null,
         sub?.outcome ? OUTCOME_LABEL[sub.outcome] : '',
+        sub ? graderScoresText(sub.graderScores) : '',
         sub?.graderName ?? '',
         excelDateTime(sub?.gradedAt),
         text(sub?.graderNote),
@@ -323,7 +327,7 @@ export function buildExamExportSheets(
         { header: 'Chưa nộp', width: 8, kind: 'number' },
         { header: 'Đã chấm', width: 8, kind: 'number' },
         { header: 'Chờ chấm', width: 8, kind: 'number' },
-        { header: 'Điểm TB (%)', width: 9, kind: 'decimal', bold: true },
+        { header: 'Điểm TB', width: 9, kind: 'decimal', bold: true },
         { header: 'Cao nhất (%)', width: 9, kind: 'number' },
         { header: 'Thấp nhất (%)', width: 9, kind: 'number' },
         { header: 'Đạt', width: 7, kind: 'number' },
@@ -352,10 +356,11 @@ export function buildExamExportSheets(
         { header: 'Trạng thái bài', width: 13, kind: 'center', tone: SUBMISSION_TONE },
         { header: 'Thời điểm làm bài', width: 16, kind: 'datetime' },
         { header: 'Đề được gán', width: 18, kind: 'clip' },
-        { header: 'Điểm (%)', width: 8, kind: 'number', bold: true },
+        { header: 'Điểm', width: 8, kind: 'decimal', bold: true },
         { header: 'Ngưỡng đạt', width: 9, kind: 'number' },
         { header: 'Kết quả', width: 12, kind: 'center', tone: OUTCOME_TONE },
-        { header: 'Người chấm', width: 22, kind: 'clip' },
+        { header: 'Điểm từng người chấm', width: 34, kind: 'long' },
+        { header: 'Người lưu điểm', width: 22, kind: 'clip' },
         { header: 'Ngày chấm', width: 16, kind: 'datetime' },
         { header: 'Nhận xét của người chấm', width: 46, kind: 'long' },
         { header: 'File bài làm', width: 28, kind: 'link' },
@@ -437,7 +442,14 @@ function estimateLines(value: CellValue, width: number): number {
     .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0)
 }
 
-export function rowHeightFor(values: CellValue[], columns: ExportColumn[]): number {
+/** Excel cho phép dòng cao tối đa 409pt. */
+const EXCEL_MAX_ROW_HEIGHT = 409
+
+export function rowHeightFor(
+  values: CellValue[],
+  columns: ExportColumn[],
+  maxLines?: number
+): number {
   let lines = 1
   values.forEach((v, i) => {
     const col = columns[i]
@@ -445,7 +457,10 @@ export function rowHeightFor(values: CellValue[], columns: ExportColumn[]): numb
       lines = Math.max(lines, estimateLines(v, col.width))
     }
   })
-  return Math.min(MAX_ROW_HEIGHT, Math.max(MIN_ROW_HEIGHT, lines * LINE_HEIGHT_PT + 6))
+  const max = maxLines
+    ? Math.min(EXCEL_MAX_ROW_HEIGHT, maxLines * LINE_HEIGHT_PT + 6)
+    : MAX_ROW_HEIGHT
+  return Math.min(max, Math.max(MIN_ROW_HEIGHT, lines * LINE_HEIGHT_PT + 6))
 }
 
 function horizontalFor(kind: ColumnKind): 'left' | 'center' | 'right' {
@@ -462,6 +477,23 @@ export async function downloadExamDataExcel(
   scopeNote: string
 ): Promise<{ examCount: number; studentRows: number }> {
   const sheets = buildExamExportSheets(exams, results)
+  await downloadSheetsAsExcel(
+    sheets,
+    scopeNote,
+    (at) => `lich-thi-diem-so-${format(at, 'yyyyMMdd-HHmm')}.xlsx`
+  )
+  return { examCount: exams.length, studentRows: sheets[1]?.rows.length ?? 0 }
+}
+
+/**
+ * Ghi các sheet ra file .xlsx và tải về: tiêu đề + dòng mô tả, header màu thương hiệu, cột cố định,
+ * nền xen kẽ theo nhóm, tô màu theo `tone`, bộ lọc, khổ in ngang vừa bề rộng.
+ */
+export async function downloadSheetsAsExcel(
+  sheets: ExportSheet[],
+  scopeNote: string,
+  fileName: (exportedAt: Date) => string
+): Promise<void> {
   const mod = await import('exceljs')
   const ExcelJS = mod.default ?? mod
   const exportedAt = new Date()
@@ -543,7 +575,7 @@ export async function downloadExamDataExcel(
       const group = sheet.rowGroups[i] ?? i
       const banded = group % 2 === 1
       const startsGroup = i > 0 && sheet.rowGroups[i - 1] !== group
-      row.height = rowHeightFor(values, columns)
+      row.height = rowHeightFor(values, columns, sheet.maxLines)
 
       columns.forEach((col, c) => {
         const value = values[c] ?? null
@@ -613,9 +645,7 @@ export async function downloadExamDataExcel(
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `lich-thi-diem-so-${format(exportedAt, 'yyyyMMdd-HHmm')}.xlsx`
+  a.download = fileName(exportedAt)
   a.click()
   URL.revokeObjectURL(url)
-
-  return { examCount: exams.length, studentRows: sheets[1]?.rows.length ?? 0 }
 }

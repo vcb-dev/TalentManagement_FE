@@ -233,7 +233,7 @@ export function GraderChamThiScreen({ examId }: GraderChamThiScreenProps) {
   const user = useAuthStore((s) => s.user)
   const gradeMutation = useGradeSubmission()
 
-  const { data: submissions = [], isLoading } = useManagerSubmissions()
+  const { data: submissions = [], isLoading } = useManagerSubmissions({ mine: true })
   const submission = useMemo(() => submissions.find((s) => s.id === examId), [submissions, examId])
 
   // Câu hỏi lấy từ chính bài nộp (đề chuẩn → bank của lịch thi → bank của lớp).
