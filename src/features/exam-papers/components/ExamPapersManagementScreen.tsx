@@ -59,9 +59,12 @@ const OPTIONS_PER_MCQ = 4
 // DB chỉ có một trường `stem`; form tách thành câu hỏi + gợi ý (mỗi dòng một ý)
 // và ghép lại khi lưu (xem composeQuestionStem).
 type QuestionText = { question: string; hint: string }
+// `id`: câu đã có trong đề — gửi lại khi lưu để BE giữ nguyên id (bài nộp lưu câu trả lời theo id câu).
+type SavedQuestionId = { id?: string }
 // `points`: điểm khi trả lời đúng — chỉ dùng khi đề chấm theo điểm (tắt thang tiêu chí)
-type McqDraft = QuestionText & { options: string[]; correctIndex: number; points: number }
-type EssayDraft = QuestionText & { criteriaWeights: EssayCriteriaWeights }
+type McqDraft = QuestionText &
+  SavedQuestionId & { options: string[]; correctIndex: number; points: number }
+type EssayDraft = QuestionText & SavedQuestionId & { criteriaWeights: EssayCriteriaWeights }
 
 function emptyMcq(): McqDraft {
   return {
@@ -118,6 +121,7 @@ function toDraft(
   const mcq = questions
     .filter((q) => q.type === 'mcq')
     .map((q) => ({
+      id: q.id,
       ...textFromStem(q.stem),
       options:
         q.options && q.options.length > 0
@@ -130,6 +134,7 @@ function toDraft(
   const essay = questions
     .filter((q) => q.type === 'essay')
     .map((q) => ({
+      id: q.id,
       ...textFromStem(q.stem),
       criteriaWeights: { ...DEFAULT_ESSAY_CRITERIA_WEIGHTS, ...(q.criteriaWeights ?? {}) },
     }))
@@ -144,6 +149,7 @@ function toQuestions(
 ): ExamPaperQuestionInput[] {
   return [
     ...mcq.map((q, idx) => ({
+      id: q.id,
       type: 'mcq' as const,
       stem: composeQuestionStem(q.question, q.hint),
       options: q.options,
@@ -153,6 +159,7 @@ function toQuestions(
       sortOrder: idx,
     })),
     ...essay.map((q, idx) => ({
+      id: q.id,
       type: 'essay' as const,
       stem: composeQuestionStem(q.question, q.hint),
       options: null,
