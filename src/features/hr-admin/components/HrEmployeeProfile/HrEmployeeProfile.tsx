@@ -188,7 +188,9 @@ const DATE_DISPLAY_KEYS: ReadonlySet<MeUserDisplayKey> = new Set<MeUserDisplayKe
 
 const SECTION_NOTE: Partial<Record<ProfileSectionId, string>> = {
   position: 'Đổi phòng ban, nhóm hoặc vị trí chuyên môn sẽ được ghi vào lịch sử thay đổi tổ chức.',
-  timeline: 'Chọn "Đã nghỉ" sẽ vô hiệu hoá tài khoản sau khi lưu.',
+  timeline:
+    'Chọn "Đã nghỉ" sẽ vô hiệu hoá tài khoản sau khi lưu. Bấm × ở Ngày nghỉ việc để xoá ngày nghỉ; ' +
+    'chuyển về "Đang làm việc" thì ngày nghỉ đã qua cũng tự được xoá.',
 }
 
 const STATUS_TONE: Record<EmployeeEntity['status'], ProfileTone> = {
@@ -599,6 +601,7 @@ function renderEditor(field: UserSelfFieldSpec, ctx: EditorCtx) {
   }
 
   if (isDateFormField(field.key)) {
+    const isLeaveDate = field.key === 'leaveDateWork'
     return (
       <DateController
         {...common}
@@ -607,6 +610,9 @@ function renderEditor(field: UserSelfFieldSpec, ctx: EditorCtx) {
         rules={requiredRules}
         datePickerClassName={cn(controlClass, '[color-scheme:light]')}
         customLabel={<FieldLabel required={required}>{field.label}</FieldLabel>}
+        placeholder={isLeaveDate ? 'Chưa có ngày nghỉ' : undefined}
+        clearable={isLeaveDate}
+        clearLabel={isLeaveDate ? 'Xoá ngày nghỉ việc' : undefined}
       />
     )
   }

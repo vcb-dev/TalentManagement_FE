@@ -11,6 +11,7 @@ const DEFAULT_CAPACITY = 25
 
 /**
  * Ô tìm & thêm học viên thẳng vào lớp — chỉ admin (`class.members.manage`).
+ * Admin thêm không giới hạn sĩ số; sĩ số tối đa (`capacity`) chỉ chặn nhân sự tự đăng ký.
  * Kết quả hiện ngay trong thẻ (đẩy nội dung xuống) thay vì nổi lên, để không che thẻ lớp bên dưới.
  */
 export function ClassMemberAdder({ row }: { row: ManagerClass }) {
@@ -25,13 +26,7 @@ export function ClassMemberAdder({ row }: { row: ManagerClass }) {
   )
 
   const capacity = row.capacity ?? DEFAULT_CAPACITY
-  if (row.memberCount >= capacity) {
-    return (
-      <p className="mt-2 rounded-lg bg-warning-muted px-3 py-2 text-xs font-medium text-warning">
-        Lớp đã đủ {capacity} học viên — xoá bớt học viên để thêm người khác.
-      </p>
-    )
-  }
+  const overCapacity = row.memberCount >= capacity
 
   const joined = new Set(row.members.map((m) => m.userId))
   const results = options.filter((o) => !joined.has(o.userId))
@@ -58,6 +53,11 @@ export function ClassMemberAdder({ row }: { row: ManagerClass }) {
           className="h-9 rounded-lg pl-9 text-sm"
         />
       </div>
+      {overCapacity ? (
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          Lớp đã đủ {capacity} chỗ tự đăng ký — admin vẫn thêm được học viên không giới hạn.
+        </p>
+      ) : null}
       {trimmed ? (
         <div className="mt-1.5" aria-live="polite">
           {searching && results.length === 0 ? (

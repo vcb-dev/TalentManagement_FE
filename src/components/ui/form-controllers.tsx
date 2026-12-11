@@ -401,6 +401,8 @@ export function DateController<
   placeholder,
   lockToMonth,
   customLabel,
+  clearable,
+  clearLabel,
 }: LabeledControllerProps<TFieldValues, TName> & {
   min?: string
   max?: string
@@ -408,6 +410,9 @@ export function DateController<
   placeholder?: string
   datePickerClassName?: string
   lockToMonth?: LockToMonth
+  /** Cho phép xoá ngày đã chọn (giá trị về `''`). */
+  clearable?: boolean
+  clearLabel?: string
 }) {
   return (
     <FormField
@@ -433,6 +438,8 @@ export function DateController<
               placeholder={placeholder}
               className={datePickerClassName}
               lockToMonth={lockToMonth}
+              clearable={clearable}
+              clearLabel={clearLabel}
             />
           </FormControl>
           <FormMessage />

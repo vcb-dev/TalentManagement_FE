@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CalendarIcon } from 'lucide-react'
+import { CalendarIcon, X } from 'lucide-react'
 import { endOfMonth, format, isValid, parseISO, startOfDay, startOfMonth } from 'date-fns'
 import { vi } from 'date-fns/locale'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,10 @@ type DatePickerProps = {
   displayLabel?: string
   /** Toolbar: ô cố định ~5.5rem, không w-full. */
   size?: 'default' | 'toolbar'
+  /** Hiện nút × để xoá ngày đã chọn (gọi `onChange('')`). */
+  clearable?: boolean
+  /** Nhãn cho trình đọc màn hình của nút xoá. */
+  clearLabel?: string
 }
 
 function parseDateString(value?: string): Date | undefined {
@@ -51,10 +55,13 @@ export function DatePicker({
   lockToMonth,
   displayLabel,
   size = 'default',
+  clearable = false,
+  clearLabel = 'Xoá ngày',
 }: DatePickerProps) {
   const isToolbar = size === 'toolbar'
   const [open, setOpen] = React.useState(false)
   const selectedDate = parseDateString(value)
+  const showClear = clearable && Boolean(value) && !disabled
 
   const lockedFirstDay = React.useMemo(
     () =>
@@ -84,7 +91,7 @@ export function DatePicker({
     [isBeforeMin, maxDate]
   )
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -100,7 +107,8 @@ export function DatePicker({
               (isToolbar
                 ? 'border-indigo-300/70 text-indigo-900'
                 : 'border-primary/20 bg-primary/5 text-primary'),
-            className
+            className,
+            showClear && (isToolbar ? 'pr-7' : 'pr-11')
           )}
         >
           <CalendarIcon
@@ -137,5 +145,26 @@ export function DatePicker({
         />
       </PopoverContent>
     </Popover>
+  )
+
+  if (!showClear) return picker
+
+  // Nút xoá nằm cạnh (không lồng trong) nút mở lịch — button lồng button là HTML sai.
+  return (
+    <div className="relative">
+      {picker}
+      <button
+        type="button"
+        onClick={() => onChange('')}
+        aria-label={clearLabel}
+        title={clearLabel}
+        className={cn(
+          'absolute top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+          isToolbar ? 'right-1.5 size-5' : 'right-2.5 size-7'
+        )}
+      >
+        <X className={isToolbar ? 'size-3' : 'size-4'} aria-hidden />
+      </button>
+    </div>
   )
 }
