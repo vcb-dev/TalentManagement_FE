@@ -5,6 +5,7 @@ import type {
   ReactNode,
   TextareaHTMLAttributes,
 } from 'react'
+import { useId } from 'react'
 import type { Control, FieldPath, FieldValues, RegisterOptions } from 'react-hook-form'
 import {
   FormControl,
@@ -532,6 +533,10 @@ export function RadioGroupController<
   radioGroupClassName?: string
   disabled?: boolean
 }) {
+  // id riêng cho từng RadioGroup: nhiều nhóm cùng `name` trên một trang (mỗi câu thi một form
+  // `choice`) mà id chỉ theo name + giá trị thì đáp án trùng chữ ở 2 câu trùng id — bấm vào chữ
+  // đáp án câu sau lại chọn đáp án của câu trước.
+  const groupId = useId()
   return (
     <FormField
       control={control}
@@ -557,8 +562,8 @@ export function RadioGroupController<
                 className={radioGroupClassName}
                 disabled={disabled}
               >
-                {options.map((opt) => {
-                  const itemId = `${field.name}-${opt.value}`
+                {options.map((opt, index) => {
+                  const itemId = `${groupId}-${field.name}-${index}`
                   const active = selected === opt.value
                   return (
                     <label
