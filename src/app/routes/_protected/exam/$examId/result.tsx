@@ -25,6 +25,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { formatDurationVi } from '@/lib/examScheduleTime'
 import { QuestionStem } from '@/features/exam-papers/components/QuestionStem'
 import { formatTotalScore, paperMaxPoints } from '@/features/exam-papers/scoring'
+import { countCorrectAnswers, isSystemGraded } from '@/features/exam/autoGradedResult'
 import { formatWindowPoint } from '@/features/teacher/components/SubmissionWindowFields'
 import { dateIsoInVietnam, timeHmInVietnam } from '@/features/teacher/submissionDeadline'
 
@@ -308,6 +309,10 @@ function ExamResultPage() {
       })),
     }
   }, [myPaperData])
+  // Đề toàn trắc nghiệm → BE chấm xong ngay khi nộp, màn này hiện điểm luôn.
+  const paperAllMcq =
+    !!myPaperData?.paper?.questions.length &&
+    myPaperData.paper.questions.every((q) => q.type === 'mcq')
   const { mutateAsync: submitExamApi, isPending: isSubmitting } = useSubmitExam()
   const { mutate: startExamApi, isPending: isStarting } = useStartExam()
   const employeeId = '00000000-0000-4000-8000-000000000001'
@@ -317,6 +322,13 @@ function ExamResultPage() {
   const [timeExpired, setTimeExpired] = useState(false)
   const answersRef = useRef<Record<string, string>>({})
   const autoSubmittedRef = useRef(false)
+  // Bài vừa nộp (phản hồi POST /exams/submit) — có điểm ngay nếu đề toàn trắc nghiệm, không phải
+  // chờ tải lại danh sách bài nộp.
+  const [submitResult, setSubmitResult] = useState<Awaited<
+    ReturnType<typeof submitExamApi>
+  > | null>(null)
+  const resultTopRef = useRef<HTMLDivElement>(null)
+  const scrollToResultRef = useRef(false)
 
   const myClassId = myClassData?.enrolledClass?.id
 
@@ -535,11 +547,13 @@ function ExamResultPage() {
 
     // Call backend API
     try {
-      await submitExamApi({
+      const saved = await submitExamApi({
         classId: myClassId ?? undefined,
         scheduleId,
         answers: finalAnswers,
       })
+      setSubmitResult(saved)
+      scrollToResultRef.current = true
 
       // Also save locally just in case
       localStorage.removeItem(
@@ -558,10 +572,14 @@ function ExamResultPage() {
         })
       )
       setSubmitted(true)
+      const scoreText =
+        saved?.status === 'done'
+          ? ` Điểm: ${formatTotalScore(saved.totalScore, questionBank.useCriteriaScale, questionBank.maxPoints)}`
+          : ''
       if (isAuto) {
-        toast.warning('Hết giờ! Bài thi đã được nộp tự động.')
+        toast.warning(`Hết giờ! Bài thi đã được nộp tự động.${scoreText}`)
       } else {
-        toast.success('Nộp bài thành công')
+        toast.success(`Nộp bài thành công.${scoreText}`)
       }
     } catch (err: unknown) {
       const maybeMessage = (err as ApiErrorShape)?.response?.data?.message
@@ -584,6 +602,22 @@ function ExamResultPage() {
     }, jitter)
     return () => clearTimeout(timer)
   }, [timeLeft, questionBank, submitted]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Kết quả đã chấm: danh sách bài nộp (tải lại sau khi nộp) hoặc phản hồi lúc vừa nộp.
+  const gradedSubmission =
+    activeSubmission?.status === 'done'
+      ? activeSubmission
+      : submitResult?.status === 'done'
+        ? submitResult
+        : null
+  const systemGraded = isSystemGraded(gradedSubmission, paperAllMcq)
+
+  // Vừa nộp xong: đưa thông báo + kết quả (đầu trang) vào tầm nhìn — nút Nộp bài nằm cuối đề.
+  useEffect(() => {
+    if (!submitted || !scrollToResultRef.current) return
+    scrollToResultRef.current = false
+    resultTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [submitted])
 
   // Màu timer: đỏ nhấp nháy <= 5 phút, vàng <= 15 phút, xanh bình thường
   const timerColor =
@@ -633,10 +667,12 @@ function ExamResultPage() {
           )}
         </div>
 
-        <div className="mx-auto max-w-4xl space-y-4">
+        <div ref={resultTopRef} className="mx-auto max-w-4xl scroll-mt-4 space-y-4">
           {submitted && (
             <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
-              ✅ Bạn đã nộp bài thành công. Hệ thống đã ghi nhận câu trả lời của bạn.
+              {systemGraded
+                ? '✅ Bạn đã nộp bài thành công. Hệ thống đã tự chấm bài trắc nghiệm của bạn — xem kết quả bên dưới.'
+                : '✅ Bạn đã nộp bài thành công. Hệ thống đã ghi nhận câu trả lời của bạn.'}
             </div>
           )}
           {!submitted && timeExpired && (
@@ -661,7 +697,7 @@ function ExamResultPage() {
           ) : null}
 
           {/* HIỂN THỊ ĐIỂM SỐ VÀ KẾT QUẢ KHI ĐÃ CHẤM XONG */}
-          {activeSubmission?.status === 'done' && (
+          {gradedSubmission && (
             <div className="overflow-hidden rounded-2xl border border-primary/20 bg-card shadow-xl transition-all duration-500 hover:shadow-2xl">
               <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-4">
                 <h3 className="text-lg font-bold tracking-tight text-foreground">
@@ -675,7 +711,7 @@ function ExamResultPage() {
                   </p>
                   <p className="mt-2 text-4xl font-black text-primary">
                     {formatTotalScore(
-                      activeSubmission.totalScore,
+                      gradedSubmission.totalScore,
                       questionBank.useCriteriaScale,
                       questionBank.maxPoints
                     )}
@@ -686,11 +722,11 @@ function ExamResultPage() {
                     Kết quả
                   </p>
                   <div className="mt-2">
-                    {activeSubmission.outcome === 'DAT' ? (
+                    {gradedSubmission.outcome === 'DAT' ? (
                       <span className="inline-flex rounded-full bg-emerald-100 px-4 py-1 text-sm font-bold text-emerald-700 ring-1 ring-emerald-200">
                         ĐẠT
                       </span>
-                    ) : activeSubmission.outcome === 'CHO_HOC_LAI' ? (
+                    ) : gradedSubmission.outcome === 'CHO_HOC_LAI' ? (
                       <span className="inline-flex rounded-full bg-rose-100 px-4 py-1 text-sm font-bold text-rose-700 ring-1 ring-rose-200">
                         THI LẠI
                       </span>
@@ -699,20 +735,38 @@ function ExamResultPage() {
                     )}
                   </div>
                 </div>
-                <div className="flex flex-col justify-center rounded-xl bg-muted/30 p-4 ring-1 ring-black/5">
-                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    Nhận xét của giáo viên
-                  </p>
-                  <p className="mt-2 text-sm italic text-foreground/80">
-                    {activeSubmission.graderNote || 'Không có nhận xét cụ thể.'}
-                  </p>
-                </div>
+                {systemGraded ? (
+                  <div className="flex flex-col items-center justify-center rounded-xl bg-muted/30 p-4 ring-1 ring-black/5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Số câu đúng
+                    </p>
+                    <p className="mt-2 text-4xl font-black tabular-nums text-foreground">
+                      {countCorrectAnswers(
+                        gradedSubmission.grades,
+                        questionBank.questions.map((q) => q.id)
+                      )}
+                      <span className="text-2xl font-bold text-muted-foreground">
+                        /{questionBank.questions.length}
+                      </span>
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Hệ thống tự chấm khi nộp bài
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col justify-center rounded-xl bg-muted/30 p-4 ring-1 ring-black/5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Nhận xét của giáo viên
+                    </p>
+                    <p className="mt-2 text-sm italic text-foreground/80">
+                      {gradedSubmission.graderNote || 'Không có nhận xét cụ thể.'}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           )}
-          {activeSubmission?.status === 'done' && activeSubmission.id ? (
-            <ExamFeedbackCard submissionId={activeSubmission.id} />
-          ) : null}
+          {gradedSubmission?.id ? <ExamFeedbackCard submissionId={gradedSubmission.id} /> : null}
           {questionBank.questions.map((q, idx) => (
             <ExamQuestionCard
               key={q.id}
