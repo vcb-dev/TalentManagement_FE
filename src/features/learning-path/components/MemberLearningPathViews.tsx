@@ -268,8 +268,10 @@ export function MemberClassesPanel() {
     if (!classItem?.schedules) return []
     const tasks: any[] = []
     classItem.schedules.forEach((s: any) => {
-      const isExam = s.isExam || s.location === 'Nộp bài trực tuyến' || s.topic?.includes('Hạn nộp')
-      const isDeadlineSlot = s.location === 'Nộp bài trực tuyến' || s.topic?.includes('Hạn nộp')
+      const isDeadlineSlot = isDeadlineOnly(s)
+      // Lịch thi (không phải đợt nộp phản tư) làm trực tuyến ở "Kết quả & Lịch thi" — không đưa vào
+      // khung nộp file này, nộp file ở đây sẽ thành bài nộp của chính lịch thi và khoá lượt làm đề.
+      if (s.isExam && !isDeadlineSlot) return
 
       if ((s.roadmapItems || []).length > 0) {
         s.roadmapItems.forEach((ri: any) => {
@@ -288,7 +290,7 @@ export function MemberClassesPanel() {
 
           const isReflectionTask = isReflection && (isDeadlineSlot || ri.deadline)
 
-          if (isReflectionTask || isExam || isDeadlineSlot) {
+          if (isReflectionTask || isDeadlineSlot) {
             const { submissionDeadline } = resolveSubmissionDeadline({
               dateIso: s.dateIso,
               startTime: s.startTime,
@@ -303,14 +305,15 @@ export function MemberClassesPanel() {
               scheduleDateIso: s.dateIso,
               scheduleStartTime: s.startTime,
               scheduleNote: s.note,
-              isExam,
+              // Đợt nộp phản tư: nộp vào bài thi của lịch (submitExam); còn lại: minh chứng học phần.
+              isExam: isDeadlineSlot,
               location: s.location,
               deadline: submissionDeadline,
             })
           }
         })
       } else {
-        if (isExam || isDeadlineSlot) {
+        if (isDeadlineSlot) {
           const { submissionDeadline } = resolveSubmissionDeadline({
             dateIso: s.dateIso,
             startTime: s.startTime,
