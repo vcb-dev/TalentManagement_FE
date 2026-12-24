@@ -300,6 +300,12 @@ export const employeeApiSchema = z.object({
   employeeCardColorId: z.string().nullable().optional(),
   /** Chức vụ — tên tra trong danh mục `GET /employee-positions`. */
   positionId: z.string().nullable().optional(),
+  /** Loại hợp đồng, vd. "Full-time thử việc". */
+  teamPosition: z.string().nullable().optional(),
+  jobTitle: z.string().nullable().optional(),
+  gender: z.string().nullable().optional(),
+  educationLevel: z.string().nullable().optional(),
+  teamLeaderUserId: z.string().nullable().optional(),
 })
 
 export const employeeListApiSchema = z.object({
@@ -318,7 +324,42 @@ export const employeeListApiSchema = z.object({
       TRANSFERRED: z.number(),
     })
     .optional(),
+  /** Đếm theo cấp, chưa áp bộ lọc cấp và sao; BE cũ chưa trả. */
+  levelCounts: z
+    .object({
+      tap_su: z.number(),
+      biet_viec: z.number(),
+      duoc_viec: z.number(),
+      dong_gop_ket_qua: z.number(),
+      tuong: z.number(),
+    })
+    .optional(),
 })
+
+/** GET /employees/culture-classes — lớp văn hoá cho bộ lọc, kể cả lớp đã đóng. */
+export const cultureClassesApiSchema = z.object({
+  data: z.array(z.object({ id: z.string(), name: z.string() })),
+})
+
+/** GET /employees/tenure-milestones — nhân sự vừa làm đủ 3 tháng. */
+export const tenureMilestonesApiSchema = z.object({
+  months: z.number().int(),
+  windowDays: z.number().int(),
+  data: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      avatarUrl: z.string().nullable(),
+      departmentName: z.string().nullable(),
+      teamNames: z.array(z.string()),
+      teamPosition: z.string().nullable(),
+      employeeIdentifier: z.string().nullable(),
+      startDate: z.string(),
+      reachedAt: z.string(),
+    })
+  ),
+})
+export type TenureMilestone = z.infer<typeof tenureMilestonesApiSchema>['data'][number]
 
 /** GET /employees/export — dòng xuất Excel (kèm trường hồ sơ không có trong danh sách). */
 export const employeeExportRowSchema = z.object({

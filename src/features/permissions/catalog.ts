@@ -324,6 +324,23 @@ const nodes: PermissionNode[] = [
     scope: 'global',
   },
 
+  // Không nằm trong template role nào — BE migration cấp sẵn cho tài khoản admin dùng chung.
+  // Người có `manager.approvals` chỉ xem; quyền này mới đổi được cấp / sao của nhân sự.
+  {
+    id: 'mod.career',
+    parentId: null,
+    label: 'Cấp độ & sao nhân sự',
+    kind: 'module',
+    scope: 'global',
+  },
+  {
+    id: 'career.level.edit',
+    parentId: 'mod.career',
+    label: 'Chỉnh sửa cấp độ & sao của nhân sự',
+    kind: 'function',
+    scope: 'global',
+  },
+
   { id: 'mod.manager', parentId: null, label: 'Quản lý vận hành', kind: 'module', scope: 'global' },
   {
     id: 'manager.team.view',
@@ -359,7 +376,7 @@ const nodes: PermissionNode[] = [
   {
     id: 'manager.approvals',
     parentId: 'mod.manager',
-    label: 'Duyệt thăng cấp / sao',
+    label: 'Xem cấp độ & sao nhân sự',
     kind: 'function',
     scope: 'global',
     legacy: { action: 'approve', resource: 'promotion' },
@@ -505,6 +522,7 @@ export const PERMISSION_MODULE_IDS_UI_ORDER: readonly string[] = [
   'mod.class_members',
   'mod.position',
   'mod.grading_config',
+  'mod.career',
   'mod.manager',
   'mod.bod',
   'mod.teacher',
@@ -562,12 +580,15 @@ export const PERMISSION_MODULE_UI_SCREENS: Readonly<Record<string, readonly stri
   'mod.grading_config': [
     'Ngưỡng đạt chung của bài phản tư và ngưỡng riêng từng đợt (/manager/exam-schedule) — cần kèm quyền vào trang Lịch thi',
   ],
+  'mod.career': [
+    'Sửa cấp độ & số sao ngay trên thẻ nhân viên (/manager/approvals) — cần kèm quyền xem trang này',
+  ],
   'mod.manager': [
     'Xem nhóm & hồ sơ qua màn Nhân sự (/hr-admin) khi cần quyền xem nhóm',
     'Quản lý lớp học (/manager/classes)',
     'Duyệt bài nộp (/manager/review-submissions)',
     'Lịch thi, đề thi, màn chấm (/manager/exam-schedule, /manager/exam-papers, /manager/grading, …)',
-    'Duyệt thăng cấp / sao (/manager/approvals)',
+    'Xem cấp độ & sao của nhân sự (/manager/approvals)',
     'Bài tập lộ trình cho nhóm (/manager/exercises)',
     'Phân loại bài thi, luồng thi theo cấp hình (trong ứng dụng thi, khi có quyền phân loại)',
     'Tùy chọn phạm vi: giới hạn dữ liệu vận hành theo người phụ trách (ABAC, không phải một URL riêng)',

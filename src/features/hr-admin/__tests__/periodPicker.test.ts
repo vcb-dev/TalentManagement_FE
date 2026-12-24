@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isoDateMatchesMonthYear } from '../employeeListFilters'
-import { countActiveEmployeeFilters } from '../components/HrEmployeeList/EmployeeFilterPopover'
+import { employeeFilterChips, isoDateMatchesMonthYear } from '../employeeListFilters'
 import { isPeriodSet, periodLabel, periodMode } from '../components/HrEmployeeList/PeriodPicker'
 
 describe('periodLabel / periodMode', () => {
@@ -33,10 +32,9 @@ describe('lọc vào làm theo ngày', () => {
   })
 
   it('ngày / tháng / năm vào làm tính là 1 bộ lọc', () => {
-    expect(
-      countActiveEmployeeFilters({ status: 'active', startDay: 3, startMonth: 11, startYear: 2026 })
-    ).toBe(1)
-    expect(countActiveEmployeeFilters({ status: 'active', startYear: 2026 })).toBe(1)
-    expect(countActiveEmployeeFilters({ status: 'active' })).toBe(0)
+    const count = (v: Parameters<typeof employeeFilterChips>[0]) => employeeFilterChips(v).length
+    expect(count({ status: 'active', startDay: 3, startMonth: 11, startYear: 2026 })).toBe(1)
+    expect(count({ status: 'active', startYear: 2026 })).toBe(1)
+    expect(count({ status: 'active' })).toBe(0)
   })
 })

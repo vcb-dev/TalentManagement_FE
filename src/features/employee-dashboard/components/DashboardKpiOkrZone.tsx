@@ -16,7 +16,7 @@ import { STARS_PER_LEVEL, type LevelCode } from '@/lib/constants'
 import { isManagerLikeRole } from '@/lib/managerLikeRole'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth.store'
-import type { Role, StaffLevel } from '@/types/auth'
+import type { Role } from '@/types/auth'
 import { Link } from '@tanstack/react-router'
 import {
   Activity,
@@ -46,13 +46,6 @@ const quartOut = '[transition-timing-function:cubic-bezier(0.25,1,0.5,1)]'
 function monthRangeLabel(year: number, startMonth: number, endMonth: number): string {
   if (startMonth === endMonth) return `Tháng ${startMonth}/${year}`
   return `Từ tháng ${startMonth} đến tháng ${endMonth}/${year}`
-}
-
-function parseLevelFromStaff(staffLevel: StaffLevel | undefined): LevelCode | null {
-  if (staffLevel === 'PROBATION') return 'tap_su'
-  if (staffLevel === 'PROFICIENT') return 'biet_viec'
-  if (staffLevel === 'GENERAL') return 'tuong'
-  return null
 }
 
 type SummaryCardProps = {
@@ -271,8 +264,7 @@ export function DashboardKpiOkrZone({
   /* ---------- "Lộ trình học & thăng hạng" — data thật từ /me/dashboard ---------- */
   const meDashQ = useMyDashboard({ enabled: Boolean(user) })
   const apiCareer = meDashQ.data?.career
-  const levelFromStaff = parseLevelFromStaff(meDashQ.data?.staffLevel)
-  const levelKey: LevelCode = levelFromStaff ?? apiCareer?.careerLevel ?? 'tap_su'
+  const levelKey: LevelCode = apiCareer?.careerLevel ?? 'tap_su'
   const maxStars = STARS_PER_LEVEL[levelKey]
   const filledStars = apiCareer?.currentStars ?? meDashQ.data?.levelSource?.starCount ?? 0
   const starPct = maxStars > 0 ? Math.round((filledStars / maxStars) * 100) : 0

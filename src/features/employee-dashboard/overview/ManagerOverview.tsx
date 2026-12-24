@@ -4,8 +4,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DEFAULT_OVERVIEW_HR_FILTER, type OverviewHrFilter } from '@/features/dashboard/api'
 import { useOverviewSummary } from '@/features/dashboard/hooks'
 import { cn } from '@/lib/utils'
+import { CareerOverviewSection } from './CareerOverviewSection'
 import { HrOverviewSection } from './HrOverviewSection'
-import { LearningOverviewSection } from './LearningOverviewSection'
 import { periodLabel, type OverviewPeriod } from './overviewModel'
 
 function OverviewSkeleton() {
@@ -25,7 +25,7 @@ function OverviewSkeleton() {
 }
 
 /**
- * Nội dung "Tổng quan" của quản lý / BOD: Nhân sự rồi Lớp học, cùng một kỳ. Bộ lọc nhân sự chỉ áp cho
+ * Nội dung "Tổng quan" của quản lý / BOD: Nhân sự rồi Cấp độ & sao, cùng một kỳ. Bộ lọc nhân sự chỉ áp cho
  * phần Nhân sự. Đổi kỳ / bộ lọc thì giữ số liệu cũ (mờ đi) cho tới khi có số mới — không nháy khung trống.
  */
 export function ManagerOverview({ period }: { period: OverviewPeriod }) {
@@ -73,9 +73,9 @@ export function ManagerOverview({ period }: { period: OverviewPeriod }) {
         filter={hrFilter}
         onFilterChange={setHrFilter}
       />
-      <LearningOverviewSection
-        learning={data.learning}
-        activeStaff={data.hr.active}
+      <CareerOverviewSection
+        career={data.career}
+        agenda={data.agenda}
         period={shownPeriod}
         today={data.today}
       />

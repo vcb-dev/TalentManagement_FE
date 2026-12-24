@@ -1,5 +1,5 @@
 import type { EmployeeEntity } from '@/features/hr-admin/api'
-import type { EmployeeFilters } from '@/features/hr-admin/types'
+import type { EmployeeCareerPlacement, EmployeeFilters } from '@/features/hr-admin/types'
 import type { CreateEmployeeInput, PatchEmployeeInput } from '@/types/api'
 import type { MeUserSelf } from '@/features/profile/userSelf.types'
 import { HR_DEPARTMENT_IDS, HR_TEAM_OPTIONS } from '@/features/hr-admin/hrOrgOptions'
@@ -172,6 +172,7 @@ export function getMockEmployees(filters: EmployeeFilters): {
     RESERVED: number
     TRANSFERRED: number
   }
+  levelCounts: Record<EmployeeEntity['currentLevel'], number>
 } {
   let list = [...rows]
   if (filters.teamId) {
@@ -201,13 +202,23 @@ export function getMockEmployees(filters: EmployeeFilters): {
       isoDateMatchesMonthYear(e.startDate, filters.startMonth, filters.startYear, filters.startDay)
     )
   }
-  if (filters.leaveMonth !== undefined || filters.leaveYear !== undefined) {
+  if (
+    filters.leaveDay !== undefined ||
+    filters.leaveMonth !== undefined ||
+    filters.leaveYear !== undefined
+  ) {
     list = list.filter((e) =>
-      isoDateMatchesMonthYear(e.leaveDate, filters.leaveMonth, filters.leaveYear)
+      isoDateMatchesMonthYear(e.leaveDate, filters.leaveMonth, filters.leaveYear, filters.leaveDay)
     )
   }
   if (filters.birthMonth !== undefined) {
     list = list.filter((e) => isoDateMatchesMonthYear(e.birthDate, filters.birthMonth))
+  }
+  if (filters.departmentId) {
+    list = list.filter((e) => e.departmentId === filters.departmentId)
+  }
+  if (filters.teamPosition) {
+    list = list.filter((e) => (e.teamPosition ?? 'none') === filters.teamPosition)
   }
   if (filters.cardStatus) {
     const want = filters.cardStatus === EMPLOYEE_CARD_FILTER_NONE ? null : filters.cardStatus
@@ -221,6 +232,10 @@ export function getMockEmployees(filters: EmployeeFilters): {
   for (const e of list) statusCounts[e.status]++
   const st = statusFilter(filters.status)
   if (st) list = list.filter((e) => e.status === st)
+  const levelCounts = { tap_su: 0, biet_viec: 0, duoc_viec: 0, dong_gop_ket_qua: 0, tuong: 0 }
+  for (const e of list) levelCounts[e.currentLevel]++
+  if (filters.level) list = list.filter((e) => e.currentLevel === filters.level)
+  if (filters.star !== undefined) list = list.filter((e) => e.currentStar === filters.star)
   const total = list.length
   const pageSize = Math.min(200, Math.max(1, filters.pageSize || 20))
   const requestedPage = Math.max(1, filters.page || 1)
@@ -228,7 +243,7 @@ export function getMockEmployees(filters: EmployeeFilters): {
   const page = Math.min(requestedPage, totalPages)
   const start = (page - 1) * pageSize
   const data = list.slice(start, start + pageSize)
-  return { data, total, page, pageSize, totalPages, statusCounts }
+  return { data, total, page, pageSize, totalPages, statusCounts, levelCounts }
 }
 
 export function getMockEmployeeById(id: string): EmployeeEntity | undefined {
@@ -241,6 +256,12 @@ export function mockDeactivateEmployee(id: string): EmployeeEntity | undefined {
   const now = new Date().toISOString()
   rows[i] = { ...rows[i]!, status: 'INACTIVE', updatedAt: now }
   return rows[i]
+}
+
+export function mockSetEmployeeCareer(id: string, placement: EmployeeCareerPlacement): void {
+  const i = rows.findIndex((e) => e.id === id)
+  if (i < 0) return
+  rows[i] = { ...rows[i]!, currentLevel: placement.level, currentStar: placement.stars }
 }
 
 export function mockPatchEmployee(

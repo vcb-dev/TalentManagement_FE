@@ -1,8 +1,9 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bell, BellOff, ChevronDown, LogOut, UserCircle } from 'lucide-react'
+import { ChevronDown, LogOut, UserCircle } from 'lucide-react'
 import { useLogout } from '@/features/auth/hooks'
 import { ChecklistLoginReminder } from '@/features/checklist/components/ChecklistLoginReminder'
+import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -12,7 +13,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { MemberLeaderHeaderNav } from '@/components/shared/AppNav/MemberLeaderHeaderNav'
 import { MobileHeaderNav } from '@/components/shared/AppNav/MobileHeaderNav'
 import { EmployeeAvatar } from '@/components/shared/EmployeeAvatar'
@@ -59,28 +59,7 @@ export function AppShell({ children, title }: AppShellProps) {
 
   const toolbar = (
     <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="shrink-0 text-white/85 hover:bg-white/12 hover:text-white"
-            aria-label="Thông báo"
-          >
-            <Bell className="h-5 w-5" strokeWidth={2} />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-72 p-0">
-          <div className="border-b border-border px-4 py-3">
-            <p className="text-sm font-semibold text-foreground">Thông báo</p>
-          </div>
-          <div className="flex flex-col items-center gap-2 py-8 text-center">
-            <BellOff className="h-8 w-8 text-muted-foreground/50" />
-            <p className="text-sm text-muted-foreground">Bạn chưa có thông báo mới</p>
-          </div>
-        </PopoverContent>
-      </Popover>
+      <NotificationBell />
 
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>

@@ -7,6 +7,7 @@ import { useMyDashboard } from '@/features/dashboard/hooks'
 import { DashboardKpiOkrZone } from '@/features/employee-dashboard/components/DashboardKpiOkrZone'
 import { DashboardLearningZone } from '@/features/employee-dashboard/components/DashboardLearningZone'
 import { VinhDanhSlide } from '@/features/employee-dashboard/components/VinhDanhSlide'
+import { usePromotionDetection } from '@/features/employee-dashboard/hooks/usePromotionDetection'
 import { ManagerOverview } from '@/features/employee-dashboard/overview/ManagerOverview'
 import { OverviewPeriodPicker } from '@/features/employee-dashboard/overview/OverviewPeriodPicker'
 import {
@@ -19,9 +20,9 @@ import { isManagerLikeRole } from '@/lib/managerLikeRole'
 import { resolvePublicAssetUrl } from '@/lib/publicAssetUrl'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth.store'
-import type { Role, StaffLevel } from '@/types/auth'
+import type { Role } from '@/types/auth'
 import { BarChart3, GraduationCap, Medal, Target, Trophy } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 
 function kpiOkrPaths(role: Role | undefined): { kpiOkr: string } {
   if (role === 'LEADER') return { kpiOkr: '/leader/kpi-okr' }
@@ -32,13 +33,6 @@ function kpiOkrPaths(role: Role | undefined): { kpiOkr: string } {
 type DashboardTab = 'learning' | 'kpi'
 
 const quartOut = '[transition-timing-function:cubic-bezier(0.25,1,0.48,1)]'
-
-function parseLevelFromStaff(staffLevel: StaffLevel | undefined): LevelCode | null {
-  if (staffLevel === 'PROBATION') return 'tap_su'
-  if (staffLevel === 'PROFICIENT') return 'biet_viec'
-  if (staffLevel === 'GENERAL') return 'tuong'
-  return null
-}
 
 function formatDateVi(raw: string | null | undefined): string {
   const text = raw?.trim()
@@ -92,7 +86,7 @@ export function EmployeeLearningDashboard() {
     startTransition(() => setTab(t))
   }
 
-  // Kỳ dùng chung cho tab Nhân sự & lớp học và tab KPI/OKR của quản lý.
+  // Kỳ dùng chung cho tab Nhân sự & cấp độ và tab KPI/OKR của quản lý.
   const [managerPeriod, setManagerPeriod] = useState<OverviewPeriod>(() => presetPeriod('month'))
 
   const managerKpiPeriodBridge = useMemo(
@@ -129,8 +123,7 @@ export function EmployeeLearningDashboard() {
   const apiUser = meDashboard?.user
   const greetingName = apiUser?.displayName?.trim() || user?.name?.trim() || 'bạn'
   const apiCareer = meDashboard?.career
-  const levelFromStaff = parseLevelFromStaff(meDashboard?.staffLevel)
-  const levelKey: LevelCode = levelFromStaff ?? apiCareer?.careerLevel ?? 'tap_su'
+  const levelKey: LevelCode = apiCareer?.careerLevel ?? 'tap_su'
   const levelLabel = LEVEL_LABELS[levelKey]
   const maxStars = STARS_PER_LEVEL[levelKey]
   const filledStars = apiCareer?.currentStars ?? meDashboard?.levelSource?.starCount ?? 0
@@ -143,92 +136,17 @@ export function EmployeeLearningDashboard() {
 
   const starPct = maxStars > 0 ? Math.round((filledStars / maxStars) * 100) : 0
 
-  // ─── Promotion Celebration Detection ───
-  const [celebrationPromotion, setCelebrationPromotion] = useState<{
-    fromLevel: LevelCode | null
-    toLevel: LevelCode
-    promotedAt: string
-    displayName: string
-    nextStarTopics?: Array<{ topic: string; objectives: string[] }>
-  } | null>(null)
-
-  useEffect(() => {
-    if (isLoading || !meDashboard) return
-
-    const history = meDashboard.promotionHistory ?? []
-    if (history.length === 0) {
-      console.log('[Celebration] No promotion history found.')
-      return
-    }
-
-    // Tìm thăng cấp gần nhất trong 7 ngày gần đây
-    const now = Date.now()
-    const detectWindowMs = 7 * 24 * 60 * 60 * 1000
-    const recentPromo = history.find((p: any) => {
-      // 1. Level up: toLevel khác fromLevel (hoặc fromLevel null)
-      const isLevelUp = p.toLevel && (!p.fromLevel || p.fromLevel !== p.toLevel)
-
-      // 2. Star up: toLevel giống fromLevel nhưng note có chữ "Sao"
-      const isStarUp =
-        p.fromLevel &&
-        p.toLevel &&
-        p.fromLevel === p.toLevel &&
-        (p.note?.toLowerCase().includes('sao') || p.note?.includes('⭐'))
-
-      if (!isLevelUp && !isStarUp) return false
-
-      const promotedAt = new Date(p.promotedAt).getTime()
-      const isRecent = now - promotedAt < detectWindowMs
-
-      return isRecent
-    })
-
-    if (!recentPromo) {
-      console.log('[Celebration] No recent promotion in the last 7 days.')
-      return
-    }
-
-    // Kiểm tra xem user đã dismiss chưa (localStorage)
-    const dismissKey = `promo_seen_${user?.id}_${new Date(recentPromo.promotedAt).getTime()}`
-    if (localStorage.getItem(dismissKey)) {
-      console.log('[Celebration] Promotion already seen/dismissed.')
-      return
-    }
-
-    console.log('[Celebration] Triggering celebration for:', recentPromo)
-
-    setCelebrationPromotion({
-      fromLevel: recentPromo.fromLevel as LevelCode,
-      toLevel: recentPromo.toLevel as LevelCode,
-      promotedAt: recentPromo.promotedAt,
-      displayName: recentPromo.note?.includes('Sao')
-        ? `${greetingName} — ${recentPromo.note}`
-        : greetingName,
-      nextStarTopics: (meDashboard as any).nextStarTopics,
-    })
-  }, [isLoading, meDashboard, user?.id, greetingName])
-
-  const handleDismissCelebration = useCallback(() => {
-    if (celebrationPromotion && user?.id) {
-      const dismissKey = `promo_seen_${user.id}_${new Date(celebrationPromotion.promotedAt).getTime()}`
-      localStorage.setItem(dismissKey, '1')
-    }
-    setCelebrationPromotion(null)
-  }, [celebrationPromotion, user?.id])
+  const { celebration, dismiss } = usePromotionDetection({
+    isLoading,
+    meDashboard,
+    userId: user?.id,
+    greetingName,
+  })
 
   return (
     <div className="relative flex flex-col bg-app-canvas text-sm text-foreground md:-m-2">
       {/* Promotion Celebration Modal */}
-      {celebrationPromotion && (
-        <PromotionCelebrationModal
-          fromLevel={celebrationPromotion.fromLevel}
-          toLevel={celebrationPromotion.toLevel}
-          displayName={celebrationPromotion.displayName}
-          promotedAt={celebrationPromotion.promotedAt}
-          nextStarTopics={celebrationPromotion.nextStarTopics}
-          onDismiss={handleDismissCelebration}
-        />
-      )}
+      {celebration ? <PromotionCelebrationModal {...celebration} onDismiss={dismiss} /> : null}
       {/* Subtle background */}
       <div className="pointer-events-none absolute inset-0" aria-hidden />
 
@@ -243,7 +161,7 @@ export function EmployeeLearningDashboard() {
             <section className="min-w-0">
               <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Tổng quan</h1>
               <p className="text-sm text-muted-foreground">
-                Nhân sự và lớp học toàn công ty theo kỳ báo cáo.
+                Nhân sự, cấp độ và sao toàn công ty theo kỳ báo cáo.
               </p>
             </section>
             <OverviewPeriodPicker value={managerPeriod} onChange={setManagerPeriod} />
@@ -338,7 +256,7 @@ export function EmployeeLearningDashboard() {
                     )}
                   >
                     <GraduationCap className="h-4 w-4 shrink-0" strokeWidth={2} />
-                    {isManagerLearningDash ? 'Nhân sự & lớp học' : 'Học tập'}
+                    {isManagerLearningDash ? 'Nhân sự & cấp độ' : 'Học tập'}
                   </Button>
                   <Button
                     type="button"

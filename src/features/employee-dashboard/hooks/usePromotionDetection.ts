@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
-import type { LevelCode } from '@/lib/constants'
+import type { MyDashboardResponse } from '@/features/dashboard/api'
+import { LEVELS, type LevelCode } from '@/lib/constants'
 
 export type PromotionCelebration = {
   fromLevel: LevelCode | null
@@ -9,9 +10,21 @@ export type PromotionCelebration = {
   nextStarTopics?: Array<{ topic: string; objectives: string[] }>
 }
 
+const CELEBRATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+
+type PromotionHistoryItem = NonNullable<MyDashboardResponse['promotionHistory']>[number]
+
+/** Lên cấp, hoặc thêm sao trong cùng cấp. Chỉnh giảm cũng nằm trong lịch sử nhưng không tính. */
+export function isPromotion({ fromLevel, toLevel, note }: PromotionHistoryItem): boolean {
+  if (!toLevel) return false
+  if (!fromLevel) return true
+  if (fromLevel === toLevel) return /sao|⭐/i.test(note ?? '')
+  return LEVELS.indexOf(toLevel as LevelCode) > LEVELS.indexOf(fromLevel as LevelCode)
+}
+
 interface UsePromotionDetectionParams {
   isLoading: boolean
-  meDashboard: any // Replace with your dashboard type when available
+  meDashboard: MyDashboardResponse | null | undefined
   userId: string | undefined
   greetingName: string
 }
@@ -19,8 +32,6 @@ interface UsePromotionDetectionParams {
 /**
  * Detects recent promotions (level-up or star-up within 7 days)
  * and manages celebration state with localStorage dismissal.
- *
- * Extracted from EmployeeLearningDashboard.tsx.
  */
 export function usePromotionDetection({
   isLoading,
@@ -33,23 +44,11 @@ export function usePromotionDetection({
   useEffect(() => {
     if (isLoading || !meDashboard) return
 
-    const history = meDashboard.promotionHistory ?? []
-    if (history.length === 0) return
-
-    const now = Date.now()
-    const detectWindowMs = 7 * 24 * 60 * 60 * 1000
-    const recentPromo = history.find((p: any) => {
-      const isLevelUp = p.toLevel && (!p.fromLevel || p.fromLevel !== p.toLevel)
-      const isStarUp =
-        p.fromLevel &&
-        p.toLevel &&
-        p.fromLevel === p.toLevel &&
-        (p.note?.toLowerCase().includes('sao') || p.note?.includes('⭐'))
-      if (!isLevelUp && !isStarUp) return false
-      return now - new Date(p.promotedAt).getTime() < detectWindowMs
-    })
-
-    if (!recentPromo) return
+    // Chỉ xét thay đổi mới nhất: vừa nâng xong lại bị chỉnh giảm thì không chúc mừng nữa.
+    const recentPromo = meDashboard.promotionHistory?.[0]
+    if (!recentPromo || !isPromotion(recentPromo)) return
+    const promotedMsAgo = Date.now() - new Date(recentPromo.promotedAt).getTime()
+    if (promotedMsAgo >= CELEBRATION_WINDOW_MS) return
 
     const dismissKey = `promo_seen_${userId}_${new Date(recentPromo.promotedAt).getTime()}`
     if (localStorage.getItem(dismissKey)) return
@@ -61,7 +60,7 @@ export function usePromotionDetection({
       displayName: recentPromo.note?.includes('Sao')
         ? `${greetingName} — ${recentPromo.note}`
         : greetingName,
-      nextStarTopics: (meDashboard as any).nextStarTopics,
+      nextStarTopics: meDashboard.nextStarTopics,
     })
   }, [isLoading, meDashboard, userId, greetingName])
 

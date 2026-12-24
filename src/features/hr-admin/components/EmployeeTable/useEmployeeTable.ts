@@ -10,50 +10,15 @@ const defaultFilters: EmployeeFilters = { page: 1, pageSize: 15 }
  * vì không nằm trên URL. Tránh `useEffect` + setState (eslint react-hooks/set-state-in-effect).
  */
 export function useEmployeeTable(initial?: Partial<EmployeeFilters>) {
-  const fromUrl = useMemo(
-    () => ({
-      page: initial?.page ?? defaultFilters.page,
-      pageSize: initial?.pageSize ?? defaultFilters.pageSize,
-      positionIds: initial?.positionIds,
-      status: initial?.status,
-      teamId: initial?.teamId,
-      startDay: initial?.startDay,
-      startMonth: initial?.startMonth,
-      startYear: initial?.startYear,
-      leaveMonth: initial?.leaveMonth,
-      leaveYear: initial?.leaveYear,
-      birthMonth: initial?.birthMonth,
-      cardStatus: initial?.cardStatus,
-      cardColorId: initial?.cardColorId,
-      projectId: initial?.projectId,
-    }),
-    [
-      initial?.page,
-      initial?.pageSize,
-      initial?.positionIds,
-      initial?.status,
-      initial?.teamId,
-      initial?.startDay,
-      initial?.startMonth,
-      initial?.startYear,
-      initial?.leaveMonth,
-      initial?.leaveYear,
-      initial?.birthMonth,
-      initial?.cardStatus,
-      initial?.cardColorId,
-      initial?.projectId,
-    ]
-  )
-
   const [search, setSearch] = useState<string | undefined>(undefined)
 
   const filters = useMemo(
     (): EmployeeFilters => ({
       ...defaultFilters,
-      ...fromUrl,
+      ...initial,
       search,
     }),
-    [fromUrl, search]
+    [initial, search]
   )
 
   const setFilters = useCallback(
@@ -61,14 +26,14 @@ export function useEmployeeTable(initial?: Partial<EmployeeFilters>) {
       setSearch((prevSearch) => {
         const current: EmployeeFilters = {
           ...defaultFilters,
-          ...fromUrl,
+          ...initial,
           search: prevSearch,
         }
         const next = typeof updater === 'function' ? updater(current) : updater
         return next.search
       })
     },
-    [fromUrl]
+    [initial]
   )
 
   const [confirmPending, setConfirmPending] = useState<{
