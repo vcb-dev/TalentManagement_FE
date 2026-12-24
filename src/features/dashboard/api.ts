@@ -79,15 +79,6 @@ const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const countSchema = z.number().int().nonnegative()
 const bucketSchema = z.object({ key: z.string(), label: z.string(), count: countSchema })
 const labelCountSchema = z.object({ label: z.string().nullable(), count: countSchema })
-const attendanceSchema = z.object({ present: countSchema, late: countSchema, absent: countSchema })
-/** Bài đã nộp; `waiting` = đã nộp chưa có kết quả, `other` = bảo lưu / chia tay. */
-const examTallySchema = z.object({
-  submitted: countSchema,
-  passed: countSchema,
-  retake: countSchema,
-  other: countSchema,
-  waiting: countSchema,
-})
 
 export const OVERVIEW_STATUS_FILTERS = [
   'active',
@@ -217,53 +208,31 @@ export const overviewSummarySchema = z.object({
     tenureMissing: countSchema,
     ageMissing: countSchema,
   }),
-  learning: z.object({
-    classes: z.object({
-      total: countSchema,
-      knowledge: countSchema,
-      other: countSchema,
-      open: countSchema,
-      closed: countSchema,
-    }),
-    enrollments: countSchema,
-    learners: countSchema,
-    activeLearners: countSchema,
-    sessions: z.object({ total: countSchema, held: countSchema, upcoming: countSchema }),
-    attendance: attendanceSchema,
-    exams: examTallySchema.extend({ schedules: countSchema }),
-    backlog: z.object({ gradingWaiting: countSchema, registrationsPending: countSchema }),
-    classRows: z.array(
+  /** Người đang làm việc, tính tại hôm nay; thay đổi (`levelUps`, `starUps`) tính theo kỳ. */
+  career: z.object({
+    total: countSchema,
+    /** Đủ 5 cấp từ thấp lên cao; `stars[n]` = số người đang có n sao, rỗng = cấp chưa tính sao. */
+    levels: z.array(
       z.object({
-        id: z.string(),
-        name: z.string(),
-        status: z.enum(['open', 'full', 'closed']),
-        isKnowledgeWork: z.boolean(),
-        kind: z.string().nullable(),
-        startDate: isoDateSchema,
-        endDate: isoDateSchema.nullable(),
-        teacherName: z.string().nullable(),
-        memberCount: countSchema,
-        sessions: z.object({ total: countSchema, held: countSchema }),
-        exams: countSchema,
-        attendance: attendanceSchema,
-        results: examTallySchema,
+        key: z.enum(OVERVIEW_LEVEL_KEYS),
+        count: countSchema,
+        stars: z.array(countSchema),
       })
     ),
-    agenda: z.array(
-      z.object({
-        id: z.string(),
-        classId: z.string(),
-        className: z.string(),
-        memberCount: countSchema,
-        dateIso: isoDateSchema,
-        startTime: z.string(),
-        endTime: z.string(),
-        topic: z.string(),
-        isExam: z.boolean(),
-        location: z.string().nullable(),
-      })
-    ),
+    levelUps: countSchema,
+    starUps: countSchema,
   }),
+  agenda: z.array(
+    z.object({
+      id: z.string(),
+      className: z.string(),
+      dateIso: isoDateSchema,
+      startTime: z.string(),
+      endTime: z.string(),
+      topic: z.string(),
+      isExam: z.boolean(),
+    })
+  ),
 })
 
 export type OverviewSummary = z.infer<typeof overviewSummarySchema>

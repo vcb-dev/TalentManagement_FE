@@ -1,9 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { apiClient, getApiErrorMessage } from '@/lib/axios'
-import { isMockApiEnabled } from '@/lib/mockEnv'
-import { safeParse } from '@/lib/utils'
-import { approvalItemApiSchema } from './schemas'
+import { getApiErrorMessage } from '@/lib/axios'
 import { managerApi, type TeamExamInput } from './api'
 import { managerKeys } from './queryKeys'
 import type { EssayCriteriaWeights } from '@/features/exam-papers/criteria'
@@ -16,124 +13,11 @@ export function useTeamProgress(teamId?: string) {
   })
 }
 
-export function useApprovals() {
-  return useQuery({
-    queryKey: managerKeys.approvals(),
-    queryFn: () => managerApi.approvals(),
-  })
-}
-
 export function useKpiMonthly(month: string) {
   return useQuery({
     queryKey: managerKeys.kpiMonthly(month),
     queryFn: () => managerApi.kpiMonthly(month),
     enabled: month.length > 0,
-  })
-}
-
-export function useApproveRequest() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (id: string) => {
-      if (isMockApiEnabled()) {
-        await new Promise((resolve) => setTimeout(resolve, 500))
-        return { id, status: 'APPROVED' }
-      }
-      const res = await apiClient.post<unknown>(`/manager/approvals/${id}/approve`)
-      return res.data
-    },
-    onMutate: async (id: string) => {
-      await qc.cancelQueries({ queryKey: managerKeys.approvals() })
-      const previousData = qc.getQueryData<any>(managerKeys.approvals())
-
-      if (previousData) {
-        const nextData = {
-          ...previousData,
-          promotions: previousData.promotions.map((p: any) => {
-            if (p.id === id) {
-              const starBadge = p.badges.find((b: any) => b.label.includes('sao'))
-              const stars = starBadge ? parseInt(starBadge.label) || 0 : 0
-
-              if (stars >= 6) {
-                // Optimistic level promote
-                const levelBadge = p.badges.find((b: any) =>
-                  ['Tập sự', 'Biết việc', 'Được việc'].includes(b.label)
-                )
-                const current = levelBadge?.label || ''
-                let next = 'Cấp mới'
-                if (current === 'Tập sự') next = 'Biết việc'
-                else if (current === 'Biết việc') next = 'Được việc'
-
-                const nextBadges = p.badges.map((b: any) => {
-                  if (b.label === current) return { ...b, label: next, tone: 'warning' }
-                  if (b.label.includes('sao')) return { ...b, label: '0 sao' }
-                  return b
-                })
-                return { ...p, badges: nextBadges }
-              } else {
-                // Optimistic star promote
-                const nextBadges = p.badges.map((b: any) => {
-                  if (b.label.includes('sao')) {
-                    const next = stars + 1
-                    return { ...b, label: `${next} sao` }
-                  }
-                  return b
-                })
-                return { ...p, badges: nextBadges }
-              }
-            }
-            return p
-          }),
-        }
-        qc.setQueryData(managerKeys.approvals(), nextData)
-      }
-
-      return { previousData }
-    },
-    onError: (err, _id, context: any) => {
-      if (context?.previousData) {
-        qc.setQueryData(managerKeys.approvals(), context.previousData)
-      }
-      toast.error(getApiErrorMessage(err) || 'Thao tác thất bại')
-    },
-    onSuccess: (res: any) => {
-      if (res?.status === 'PROMOTED' || res?.status === 'STAR_UP') {
-        // Modal sẽ được hiển thị bởi Container — không cần toast ở đây
-      } else {
-        toast.success('Đã thăng cấp sao ⭐')
-      }
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: managerKeys.approvals() })
-    },
-  })
-}
-
-export function useRejectRequest() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (id: string) => {
-      if (isMockApiEnabled()) {
-        return safeParse(
-          approvalItemApiSchema,
-          {
-            id,
-            type: 'PROMOTION',
-            requesterName: '—',
-            status: 'REJECTED',
-            createdAt: new Date().toISOString(),
-          },
-          'POST reject (mock)'
-        )
-      }
-      const res = await apiClient.post<unknown>(`/manager/approvals/${id}/reject`)
-      return safeParse(approvalItemApiSchema, res.data, 'POST reject')
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: managerKeys.approvals() })
-      toast.success('Đã từ chối')
-    },
-    onError: () => toast.error('Thao tác thất bại'),
   })
 }
 
@@ -505,37 +389,5 @@ export function useDeleteClassSchedule() {
       toast.success('Đã xóa lịch học')
     },
     onError: (error) => toast.error(getApiErrorMessage(error)),
-  })
-}
-
-export const useManagerSubmissions = () => {
-  return useQuery({
-    queryKey: ['manager', 'learning-submissions'],
-    queryFn: () => managerApi.allSubmissions(),
-  })
-}
-
-export const useUpdateSubmissionStatus = () => {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (input: {
-      id: string
-      status: string
-      score?: number
-      managerComment?: string
-      hostComment?: string
-    }) =>
-      managerApi.updateSubmissionStatus(
-        input.id,
-        input.status,
-        input.score,
-        input.managerComment,
-        input.hostComment
-      ),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['manager', 'learning-submissions'] })
-      toast.success('Cập nhật trạng thái thành công')
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err)),
   })
 }

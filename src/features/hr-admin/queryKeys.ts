@@ -16,6 +16,8 @@ export const employeeKeys = {
   attachmentPreview: (id: string, field: string, objectPath: string) =>
     [...employeeKeys.all, 'attachment-preview', id, field, objectPath] as const,
   projects: (id: string) => [...employeeKeys.all, 'projects', id] as const,
+  cultureClasses: () => [...employeeKeys.all, 'culture-classes'] as const,
+  tenureMilestones: () => [...employeeKeys.all, 'tenure-milestones'] as const,
   nextIdentifier: () => [...employeeKeys.all, 'next-identifier'] as const,
 }
 

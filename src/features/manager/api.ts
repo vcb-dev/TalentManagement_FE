@@ -1,15 +1,11 @@
 import { z } from 'zod'
 import { apiClient } from '@/lib/axios'
-import { formatViDate } from '@/lib/date'
 import { isMockApiEnabled } from '@/lib/mockEnv'
 import { safeParse } from '@/lib/utils'
-import { MOCK_APPROVALS_PAGE } from '@/features/manager/mock/mockManagerApprovals'
 import { MOCK_TEAM_PROGRESS_PAGE } from '@/features/manager/mock/mockTeamProgress'
 import type { EssayCriteriaWeights } from '@/features/exam-papers/criteria'
 import type { GradingCriterion } from '@/features/exam-papers/gradingCriteria'
 import {
-  approvalItemApiSchema,
-  approvalsPageApiSchema,
   examExportScheduleApiSchema,
   examSettingsApiSchema,
   kpiMonthlyApiSchema,
@@ -25,7 +21,6 @@ import {
   teamProgressSummaryApiSchema,
   orgItemApiSchema,
   orgCreateResponseApiSchema,
-  managerSubmissionApiSchema,
   teamExamTargetTeamApiSchema,
   teamExamTeamOptionsApiSchema,
 } from './schemas'
@@ -65,46 +60,6 @@ function computeSummaryFromMembers(
   return { totalMembers, eligibleExam, onTrack, onTrackPct, behind }
 }
 
-function legacyInitials(name: string): string {
-  const parts = name.trim().split(/\s+/)
-  if (parts.length >= 2) {
-    const a = parts[0]?.[0] ?? '?'
-    const b = parts[parts.length - 1]?.[0] ?? '?'
-    return (a + b).toUpperCase()
-  }
-  return name.slice(0, 2).toUpperCase()
-}
-
-function legacyApprovalsToPage(
-  rows: z.infer<typeof approvalItemApiSchema>[]
-): z.infer<typeof approvalsPageApiSchema> {
-  const typeLabel: Record<string, string> = {
-    PROMOTION: 'Thăng cấp',
-    SUBMISSION: 'Nộp bài',
-    LEAVE: 'Nghỉ phép',
-  }
-  const pending = rows.filter((r) => r.status === 'PENDING')
-  return {
-    pendingCount: pending.length,
-    promotions: rows.map((r) => ({
-      id: r.id,
-      initials: legacyInitials(r.requesterName),
-      name: r.requesterName,
-      description: `${typeLabel[r.type] ?? r.type} · ${formatViDate(r.createdAt)}`,
-      badges: [
-        {
-          label:
-            r.status === 'PENDING' ? 'Chờ duyệt' : r.status === 'APPROVED' ? 'Đã duyệt' : 'Từ chối',
-          tone: r.status === 'PENDING' ? ('warning' as const) : ('neutral' as const),
-        },
-      ],
-      state: r.status === 'PENDING' ? ('actionable' as const) : ('done' as const),
-      highlighted: r.status === 'PENDING',
-    })),
-    graderReviews: [],
-  }
-}
-
 export const managerApi = {
   teamProgress: async (teamId?: string) => {
     if (isMockApiEnabled()) {
@@ -130,23 +85,6 @@ export const managerApi = {
       )
     }
     return safeParse(teamProgressPageApiSchema, raw, 'GET team-progress')
-  },
-
-  approvals: async () => {
-    if (isMockApiEnabled()) {
-      return safeParse(approvalsPageApiSchema, MOCK_APPROVALS_PAGE, 'GET approvals (mock)')
-    }
-    const res = await apiClient.get<unknown>('/manager/approvals')
-
-    if (res.data && typeof res.data === 'object' && 'promotions' in res.data) {
-      return safeParse(approvalsPageApiSchema, res.data, 'GET approvals wrapper')
-    }
-    // Fallback if legacy
-    if (Array.isArray(res.data)) {
-      const rows = safeParse(z.array(approvalItemApiSchema), res.data, 'GET approvals legacy')
-      return safeParse(approvalsPageApiSchema, legacyApprovalsToPage(rows), 'GET approvals wrapped')
-    }
-    return safeParse(approvalsPageApiSchema, res.data, 'GET approvals')
   },
 
   kpiMonthly: async (month: string) => {
@@ -501,29 +439,5 @@ export const managerApi = {
   deleteTeam: async (id: string) => {
     const res = await apiClient.delete<unknown>(`/org/teams/${id}`)
     return safeParse(orgItemApiSchema, res.data, 'DELETE /org/teams/:id')
-  },
-
-  allSubmissions: async () => {
-    const res = await apiClient.get<unknown>('/learning/admin/submissions')
-    return safeParse(
-      z.array(managerSubmissionApiSchema),
-      res.data,
-      'GET /learning/admin/submissions'
-    )
-  },
-  updateSubmissionStatus: async (
-    id: string,
-    status: string,
-    score?: number,
-    managerComment?: string,
-    hostComment?: string
-  ) => {
-    const res = await apiClient.patch<unknown>(`/learning/admin/submissions/${id}`, {
-      status,
-      score,
-      managerComment,
-      hostComment,
-    })
-    return res.data
   },
 }

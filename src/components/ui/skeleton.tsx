@@ -37,17 +37,6 @@ export function SkeletonApprovalCardRow({ className, ...props }: HTMLAttributes<
   )
 }
 
-export function SkeletonApprovalCardList({ count = 5 }: { count?: number }) {
-  return (
-    <div className="space-y-3" role="status" aria-busy aria-label="Đang tải danh sách">
-      <span className="sr-only">Đang tải…</span>
-      {Array.from({ length: count }, (_, i) => (
-        <SkeletonApprovalCardRow key={i} />
-      ))}
-    </div>
-  )
-}
-
 /** Lưới thẻ nhân viên — bố cục giống EmployeeCard (mock HTML) */
 export function SkeletonEmployeeCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (

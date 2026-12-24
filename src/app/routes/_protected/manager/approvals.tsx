@@ -1,12 +1,25 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { requirePermissionPrefix } from '@/lib/permissionGuards'
-import { requireManagerLikeOrPermissionPrefixes } from '@/lib/routeGuards'
-import { ApprovalQueueContainer } from '@/features/manager/components/ApprovalQueue'
+import { z } from 'zod'
+import { CareerBoard } from '@/features/employee-career/components/CareerBoard'
+import { LEVELS } from '@/lib/constants'
+import { requireAnyPermissionId } from '@/lib/permissionGuards'
+import { intParam, textParam, uuidOrNoneParam } from '@/lib/searchParams'
+
+const careerSearchSchema = z.object({
+  page: intParam(1, 9999),
+  q: textParam,
+  level: z.enum(LEVELS).optional().catch(undefined),
+  star: intParam(0, 6),
+  departmentId: uuidOrNoneParam,
+  teamId: z.string().uuid().optional().catch(undefined),
+  teamPosition: textParam,
+  cultureClassId: uuidOrNoneParam,
+})
 
 export const Route = createFileRoute('/_protected/manager/approvals')({
+  validateSearch: (raw) => careerSearchSchema.parse(raw),
   beforeLoad: () => {
-    requireManagerLikeOrPermissionPrefixes(['manager.'])
-    requirePermissionPrefix('manager.')
+    requireAnyPermissionId('manager.approvals', 'career.level.edit')
   },
-  component: ApprovalQueueContainer,
+  component: CareerBoard,
 })

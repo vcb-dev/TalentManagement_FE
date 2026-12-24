@@ -38,7 +38,6 @@ import { Route as ProtectedPermissionsEmployeeIdRouteImport } from './routes/_pr
 import { Route as ProtectedManagerTeamProgressRouteImport } from './routes/_protected/manager/team-progress'
 import { Route as ProtectedManagerReviewSubmissionsRouteImport } from './routes/_protected/manager/review-submissions'
 import { Route as ProtectedManagerOrgRouteImport } from './routes/_protected/manager/org'
-import { Route as ProtectedManagerLearningSubmissionsRouteImport } from './routes/_protected/manager/learning-submissions'
 import { Route as ProtectedManagerLearningMaterialsRouteImport } from './routes/_protected/manager/learning-materials'
 import { Route as ProtectedManagerKpiSalesConfigRouteImport } from './routes/_protected/manager/kpi-sales-config'
 import { Route as ProtectedManagerKpiOkrRouteImport } from './routes/_protected/manager/kpi-okr'
@@ -230,12 +229,6 @@ const ProtectedManagerOrgRoute = ProtectedManagerOrgRouteImport.update({
   path: '/manager/org',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
-const ProtectedManagerLearningSubmissionsRoute =
-  ProtectedManagerLearningSubmissionsRouteImport.update({
-    id: '/manager/learning-submissions',
-    path: '/manager/learning-submissions',
-    getParentRoute: () => ProtectedRouteRoute,
-  } as any)
 const ProtectedManagerLearningMaterialsRoute =
   ProtectedManagerLearningMaterialsRouteImport.update({
     id: '/manager/learning-materials',
@@ -503,7 +496,6 @@ export interface FileRoutesByFullPath {
   '/manager/kpi-okr': typeof ProtectedManagerKpiOkrRoute
   '/manager/kpi-sales-config': typeof ProtectedManagerKpiSalesConfigRoute
   '/manager/learning-materials': typeof ProtectedManagerLearningMaterialsRoute
-  '/manager/learning-submissions': typeof ProtectedManagerLearningSubmissionsRoute
   '/manager/org': typeof ProtectedManagerOrgRoute
   '/manager/review-submissions': typeof ProtectedManagerReviewSubmissionsRoute
   '/manager/team-progress': typeof ProtectedManagerTeamProgressRoute
@@ -572,7 +564,6 @@ export interface FileRoutesByTo {
   '/manager/kpi-okr': typeof ProtectedManagerKpiOkrRoute
   '/manager/kpi-sales-config': typeof ProtectedManagerKpiSalesConfigRoute
   '/manager/learning-materials': typeof ProtectedManagerLearningMaterialsRoute
-  '/manager/learning-submissions': typeof ProtectedManagerLearningSubmissionsRoute
   '/manager/org': typeof ProtectedManagerOrgRoute
   '/manager/review-submissions': typeof ProtectedManagerReviewSubmissionsRoute
   '/manager/team-progress': typeof ProtectedManagerTeamProgressRoute
@@ -644,7 +635,6 @@ export interface FileRoutesById {
   '/_protected/manager/kpi-okr': typeof ProtectedManagerKpiOkrRoute
   '/_protected/manager/kpi-sales-config': typeof ProtectedManagerKpiSalesConfigRoute
   '/_protected/manager/learning-materials': typeof ProtectedManagerLearningMaterialsRoute
-  '/_protected/manager/learning-submissions': typeof ProtectedManagerLearningSubmissionsRoute
   '/_protected/manager/org': typeof ProtectedManagerOrgRoute
   '/_protected/manager/review-submissions': typeof ProtectedManagerReviewSubmissionsRoute
   '/_protected/manager/team-progress': typeof ProtectedManagerTeamProgressRoute
@@ -715,7 +705,6 @@ export interface FileRouteTypes {
     | '/manager/kpi-okr'
     | '/manager/kpi-sales-config'
     | '/manager/learning-materials'
-    | '/manager/learning-submissions'
     | '/manager/org'
     | '/manager/review-submissions'
     | '/manager/team-progress'
@@ -784,7 +773,6 @@ export interface FileRouteTypes {
     | '/manager/kpi-okr'
     | '/manager/kpi-sales-config'
     | '/manager/learning-materials'
-    | '/manager/learning-submissions'
     | '/manager/org'
     | '/manager/review-submissions'
     | '/manager/team-progress'
@@ -855,7 +843,6 @@ export interface FileRouteTypes {
     | '/_protected/manager/kpi-okr'
     | '/_protected/manager/kpi-sales-config'
     | '/_protected/manager/learning-materials'
-    | '/_protected/manager/learning-submissions'
     | '/_protected/manager/org'
     | '/_protected/manager/review-submissions'
     | '/_protected/manager/team-progress'
@@ -1096,13 +1083,6 @@ declare module '@tanstack/react-router' {
       path: '/manager/org'
       fullPath: '/manager/org'
       preLoaderRoute: typeof ProtectedManagerOrgRouteImport
-      parentRoute: typeof ProtectedRouteRoute
-    }
-    '/_protected/manager/learning-submissions': {
-      id: '/_protected/manager/learning-submissions'
-      path: '/manager/learning-submissions'
-      fullPath: '/manager/learning-submissions'
-      preLoaderRoute: typeof ProtectedManagerLearningSubmissionsRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
     '/_protected/manager/learning-materials': {
@@ -1444,7 +1424,6 @@ interface ProtectedRouteRouteChildren {
   ProtectedManagerKpiOkrRoute: typeof ProtectedManagerKpiOkrRoute
   ProtectedManagerKpiSalesConfigRoute: typeof ProtectedManagerKpiSalesConfigRoute
   ProtectedManagerLearningMaterialsRoute: typeof ProtectedManagerLearningMaterialsRoute
-  ProtectedManagerLearningSubmissionsRoute: typeof ProtectedManagerLearningSubmissionsRoute
   ProtectedManagerOrgRoute: typeof ProtectedManagerOrgRoute
   ProtectedManagerReviewSubmissionsRoute: typeof ProtectedManagerReviewSubmissionsRoute
   ProtectedManagerTeamProgressRoute: typeof ProtectedManagerTeamProgressRoute
@@ -1509,8 +1488,6 @@ const ProtectedRouteRouteChildren: ProtectedRouteRouteChildren = {
   ProtectedManagerKpiSalesConfigRoute: ProtectedManagerKpiSalesConfigRoute,
   ProtectedManagerLearningMaterialsRoute:
     ProtectedManagerLearningMaterialsRoute,
-  ProtectedManagerLearningSubmissionsRoute:
-    ProtectedManagerLearningSubmissionsRoute,
   ProtectedManagerOrgRoute: ProtectedManagerOrgRoute,
   ProtectedManagerReviewSubmissionsRoute:
     ProtectedManagerReviewSubmissionsRoute,

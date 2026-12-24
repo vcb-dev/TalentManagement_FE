@@ -16,8 +16,6 @@ type Hr = OverviewSummary['hr']
 type OverviewContractKey = (typeof OVERVIEW_CONTRACT_KEYS)[number]
 type OverviewLevelKey = (typeof OVERVIEW_LEVEL_KEYS)[number]
 type OverviewRoleKey = (typeof OVERVIEW_ROLE_KEYS)[number]
-type Attendance = OverviewSummary['learning']['attendance']
-type ExamTally = OverviewSummary['learning']['classRows'][number]['results']
 
 export function presetPeriod(preset: OverviewPreset, today: Date = new Date()): OverviewPeriod {
   const year = today.getFullYear()
@@ -81,20 +79,6 @@ export function formatShare(part: number, total: number): string {
 
 export function formatCount(n: number): string {
   return n.toLocaleString('vi-VN')
-}
-
-/** Có mặt (gồm đi muộn) trên tổng lượt đã điểm danh. */
-export function attendanceRate(t: Attendance): number | null {
-  return pct(t.present + t.late, t.present + t.late + t.absent)
-}
-
-export function attendanceMarked(t: Attendance): number {
-  return t.present + t.late + t.absent
-}
-
-/** Đạt trên số bài đã có kết quả (không tính bài đang chờ chấm). */
-export function passRate(t: ExamTally): number | null {
-  return pct(t.passed, t.passed + t.retake + t.other)
 }
 
 export type SplitPart = {
@@ -324,14 +308,21 @@ export function genderParts(rows: Hr['byGender']): SplitPart[] {
   ].filter((p) => p.count > 0)
 }
 
-/** Kết quả thi theo trạng thái: Đạt / Học lại / Khác (bảo lưu, chia tay) / Chờ chấm. */
-export function examParts(t: ExamTally): SplitPart[] {
-  return [
-    { key: 'passed', label: 'Đạt', count: t.passed, color: 'var(--viz-pass)' },
-    { key: 'retake', label: 'Học lại', count: t.retake, color: 'var(--viz-retake)' },
-    { key: 'other', label: 'Bảo lưu / khác', count: t.other, color: 'var(--viz-removed)' },
-    { key: 'waiting', label: 'Chờ chấm', count: t.waiting, color: 'var(--viz-none)' },
-  ].filter((p) => p.count > 0)
+/** Số người đã qua Tập sự (cấp đầu), số người có ít nhất 1 sao và tổng số sao họ đang giữ. */
+export function careerHeadline(levels: OverviewSummary['career']['levels']) {
+  let withStars = 0
+  let totalStars = 0
+  for (const { stars } of levels) {
+    stars.forEach((count, n) => {
+      if (n > 0) withStars += count
+      totalStars += n * count
+    })
+  }
+  return {
+    aboveEntry: levels.slice(1).reduce((sum, l) => sum + l.count, 0),
+    withStars,
+    totalStars,
+  }
 }
 
 export type RankedRow = {

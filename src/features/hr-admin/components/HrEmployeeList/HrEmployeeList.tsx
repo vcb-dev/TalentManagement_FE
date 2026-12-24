@@ -9,25 +9,35 @@ import { employeeApi, type EmployeeEntity } from '@/features/hr-admin/api'
 import { EmployeeTable } from '@/features/hr-admin/components/EmployeeTable'
 import { useEmployeeTable } from '@/features/hr-admin/components/EmployeeTable/useEmployeeTable'
 import { useEmployeeCardColors } from '@/features/hr-admin/employeeCardHooks'
+import {
+  EMPLOYEE_LIST_FILTER_KEYS,
+  employeeFilterChips,
+  jobTitleFilterOptions,
+  pickEmployeeListFilters,
+  RESET_EMPLOYEE_LIST_FILTER,
+  type EmployeeFilterLookups,
+  type EmployeeListFilterPatch,
+  type EmployeeListFilterValue,
+} from '@/features/hr-admin/employeeListFilters'
 import { useEmployeePositions } from '@/features/hr-admin/employeePositionHooks'
+import { useTeamLeaderOptions } from '@/features/hr-admin/hooks'
+import { PROJECT_STATUS_LABEL } from '@/features/hr-admin/projectApi'
 import { useProjects } from '@/features/hr-admin/projectHooks'
 import type { EmployeeFilters } from '@/features/hr-admin/types'
 import { useHrOrgSelectOptions } from '@/features/hr-admin/useHrOrgTree'
+import { profileApi } from '@/features/profile/api'
 import { usePermission } from '@/hooks/usePermission'
 import { cn } from '@/lib/utils'
+import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { format } from 'date-fns'
-import { Download, Layers, Loader2, Search, UserCheck, UserMinus, Users } from 'lucide-react'
+import { Download, Layers, Loader2, Search, UserCheck, UserMinus, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { EmployeeCard } from './EmployeeCard'
 import { EmployeeDetailSheet } from './EmployeeDetailSheet'
-import {
-  EmployeeFilterPopover,
-  type EmployeeListFilterPatch,
-  type EmployeeListFilterValue,
-} from './EmployeeFilterPopover'
+import { EmployeeFilterPopover } from './EmployeeFilterPopover'
 import { downloadEmployeesExcel } from './exportEmployeesExcel'
 
 const hrAdminListRoute = getRouteApi('/_protected/hr-admin/')
@@ -61,7 +71,7 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
   const { canId, role: viewerRole } = usePermission()
   /** BE ép `teamId` cho Leader. */
   const showTeamFilter = viewerRole !== 'LEADER'
-  const { departments: orgDepartments, teamsByDept } = useHrOrgSelectOptions()
+  const { departments: orgDepartments, teamsByDept, allTeams } = useHrOrgSelectOptions()
   const teamGroups = useMemo(
     () =>
       orgDepartments
@@ -69,8 +79,39 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
         .filter((d) => d.teams.length > 0),
     [orgDepartments, teamsByDept]
   )
-  const { data: cardColors = [] } = useEmployeeCardColors()
-  const { data: projects = [] } = useProjects()
+  const { data: cardColors } = useEmployeeCardColors()
+  const { data: projects } = useProjects()
+  const { data: teamLeaders } = useTeamLeaderOptions()
+  const { data: jobTitles } = useQuery({
+    queryKey: ['profile', 'job-titles'],
+    queryFn: () => profileApi.getJobTitles(),
+  })
+  const jobTitleOptions = useMemo(() => jobTitleFilterOptions(jobTitles ?? []), [jobTitles])
+  /** Danh mục cho bộ lọc; giữ cả mục đã ẩn / đã kết thúc vì vẫn có người đang gắn. */
+  const filterLookups = useMemo<EmployeeFilterLookups>(
+    () => ({
+      departments: orgDepartments,
+      teams: allTeams,
+      projects: (projects ?? []).map((p) => ({
+        value: p.id,
+        label:
+          p.status === 'ACTIVE'
+            ? p.name
+            : `${p.name} (${PROJECT_STATUS_LABEL[p.status].toLowerCase()})`,
+      })),
+      teamLeaders: (teamLeaders?.data ?? [])
+        .map((l) => ({
+          value: l.id,
+          label: l.employeeIdentifier ? `${l.name} (${l.employeeIdentifier})` : l.name,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'vi')),
+      cardColors: (cardColors ?? []).map((c) => ({
+        value: c.id,
+        label: c.isActive ? c.name : `${c.name} (đã ẩn)`,
+      })),
+    }),
+    [orgDepartments, allTeams, projects, teamLeaders, cardColors]
+  )
   const { data: positionCatalog = [] } = useEmployeePositions()
   /** Tab lọc nhanh theo chức vụ (danh mục `employee_positions`, bỏ chức vụ đã ẩn). */
   const positionTabs = useMemo(
@@ -118,8 +159,12 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
   })
   const { control } = searchForm
   const searchDraft = useWatch({ control, name: 'searchDraft' })
-  /** Bo qua lan debounce dau (giu page tu URL khi vao truc tiep ?page=2). */
-  const skipInitialSearchDebounce = useRef(true)
+  /**
+   * Từ khoá đang áp dụng. Chỉ điều hướng khi ô tìm khác giá trị này: AppShell dựng lại trang ngay khi
+   * URL đổi, điều hướng lúc vừa dựng sẽ kéo người dùng về lại đây (và làm mất `?page=2` trên URL).
+   */
+  const appliedSearchRef = useRef('')
+  appliedSearchRef.current = filters.search ?? ''
   /** Tránh đưa `setFilters` vào deps: nó đổi mỗi khi URL đổi `page` → effect chạy lại và sau debounce reset page về 1. */
   const setFiltersRef = useRef(setFilters)
   const navigateForSearchRef = useRef(navigate)
@@ -142,11 +187,8 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
   }, [filters.search, searchForm])
 
   useEffect(() => {
-    if (skipInitialSearchDebounce.current) {
-      skipInitialSearchDebounce.current = false
-      return
-    }
     const draft = searchDraft
+    if (draft === appliedSearchRef.current) return
     const t = window.setTimeout(() => {
       setFiltersRef.current((f) => ({ ...f, search: draft || undefined, page: 1 }))
       setSelectedId(null)
@@ -217,17 +259,9 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
 
   const appliedListFilter: EmployeeListFilterValue = {
     status: routeSearch.status ?? 'active',
-    teamId: routeSearch.teamId,
-    startDay: routeSearch.startDay,
-    startMonth: routeSearch.startMonth,
-    startYear: routeSearch.startYear,
-    leaveMonth: routeSearch.leaveMonth,
-    leaveYear: routeSearch.leaveYear,
-    birthMonth: routeSearch.birthMonth,
-    cardStatus: routeSearch.cardStatus,
-    cardColorId: routeSearch.cardColorId,
-    projectId: routeSearch.projectId,
+    ...pickEmployeeListFilters(routeSearch),
   }
+  const filterChips = employeeFilterChips(appliedListFilter, filterLookups)
 
   /** Gộp với URL mới nhất (`prev`) để chọn liên tiếp không mất lọc trước; `undefined` = bỏ lọc. */
   const applyListFilter = (patch: EmployeeListFilterPatch) => {
@@ -238,16 +272,9 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
         const next: typeof prev = { ...prev, ...patch, page: 1, pageSize: targetPageSize }
         // "Đang làm việc" là mặc định — bỏ param cho gọn link.
         if (next.status === 'active') delete next.status
-        if (next.teamId === undefined) delete next.teamId
-        if (next.startDay === undefined) delete next.startDay
-        if (next.startMonth === undefined) delete next.startMonth
-        if (next.startYear === undefined) delete next.startYear
-        if (next.leaveMonth === undefined) delete next.leaveMonth
-        if (next.leaveYear === undefined) delete next.leaveYear
-        if (next.birthMonth === undefined) delete next.birthMonth
-        if (next.cardStatus === undefined) delete next.cardStatus
-        if (next.cardColorId === undefined) delete next.cardColorId
-        if (next.projectId === undefined) delete next.projectId
+        for (const key of EMPLOYEE_LIST_FILTER_KEYS) {
+          if (next[key] === undefined) delete next[key]
+        }
         return next
       },
     })
@@ -434,11 +461,39 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
               onChange={applyListFilter}
               teamGroups={teamGroups}
               showTeamFilter={showTeamFilter}
-              cardColors={cardColors}
-              projects={projects}
+              jobTitles={jobTitleOptions}
+              lookups={filterLookups}
             />
           </div>
         </div>
+
+        {filterChips.length > 0 ? (
+          <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Bộ lọc đang dùng">
+            {filterChips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => applyListFilter(chip.clear)}
+                aria-label={`Bỏ lọc ${chip.text}`}
+                className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border border-button/30 bg-button/10 pl-3 pr-2 text-xs font-medium text-button transition-colors hover:bg-button/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40 dark:text-emerald-300"
+              >
+                <span className="truncate">{chip.text}</span>
+                <X className="size-3.5 shrink-0" aria-hidden />
+              </button>
+            ))}
+            {filterChips.length > 1 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 min-h-0 px-2 text-xs font-semibold text-muted-foreground hover:text-destructive"
+                onClick={() => applyListFilter(RESET_EMPLOYEE_LIST_FILTER)}
+              >
+                Xoá tất cả
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
 
         {viewMode === 'cards' && (employees.length > 0 || pagination.total > 0) ? (
           <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card/50 px-3 py-3 shadow-sm ring-1 ring-border/50 backdrop-blur-sm sm:px-4 md:flex">

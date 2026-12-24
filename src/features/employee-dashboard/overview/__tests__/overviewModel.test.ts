@@ -2,17 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   agendaDayLabel,
   agendaTimeLabel,
-  attendanceRate,
+  careerHeadline,
   contractParts,
   countActiveHrFilters,
-  examParts,
   formatRate,
   formatShare,
   genderParts,
   matchPreset,
   niceAxis,
   niceAxisPair,
-  passRate,
   pct,
   periodLabel,
   periodNewHireRate,
@@ -57,13 +55,6 @@ describe('tỷ lệ', () => {
     expect(formatShare(0, 295)).toBe('0%')
     expect(formatShare(0, 0)).toBe('—')
     expect(formatShare(1, 3)).toBe('33%')
-  })
-
-  it('chuyên cần tính cả đi muộn; tỷ lệ đạt bỏ bài chờ chấm', () => {
-    expect(attendanceRate({ present: 8, late: 1, absent: 1 })).toBe(90)
-    expect(attendanceRate({ present: 0, late: 0, absent: 0 })).toBeNull()
-    expect(passRate({ submitted: 10, passed: 3, retake: 1, other: 0, waiting: 6 })).toBe(75)
-    expect(passRate({ submitted: 5, passed: 0, retake: 0, other: 0, waiting: 5 })).toBeNull()
   })
 })
 
@@ -135,10 +126,16 @@ describe('gom nhóm cơ cấu', () => {
     ])
   })
 
-  it('kết quả thi bỏ phần bằng 0', () => {
+  it('cấp độ & sao: người qua Tập sự, người có sao, tổng số sao', () => {
     expect(
-      examParts({ submitted: 4, passed: 2, retake: 0, other: 0, waiting: 2 }).map((p) => p.key)
-    ).toEqual(['passed', 'waiting'])
+      careerHeadline([
+        { key: 'tap_su', count: 5, stars: [] },
+        { key: 'biet_viec', count: 4, stars: [1, 2, 1, 0, 0, 0, 0] },
+        { key: 'duoc_viec', count: 0, stars: [0, 0, 0, 0, 0, 0, 0] },
+        { key: 'dong_gop_ket_qua', count: 0, stars: [0, 0, 0, 0, 0, 0, 0] },
+        { key: 'tuong', count: 1, stars: [0, 0, 0, 0, 0, 0, 1] },
+      ])
+    ).toEqual({ aboveEntry: 5, withStars: 4, totalStars: 10 })
   })
 
   it('topWithOther gộp đuôi, giữ "Chưa có team" ở cuối; ít dòng thì không gộp', () => {

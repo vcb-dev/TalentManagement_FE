@@ -12,7 +12,7 @@ import { formatCount, formatShare, pct, type RankedRow, type SplitPart } from '.
 
 export type OverviewLink = { to: string; search?: Record<string, unknown> }
 
-/** Tiêu đề một khu vực lớn (Nhân sự / Lớp học) + dòng mô tả + nút bên phải. */
+/** Tiêu đề một khu vực lớn (Nhân sự / Cấp độ & sao) + dòng mô tả + nút bên phải. */
 export function SectionTitle({
   id,
   title,
@@ -170,7 +170,7 @@ export function MiniColumns({
   )
 }
 
-/** Thước đo một tỷ lệ (vd. % nhân sự đang đi học): vạch đầy màu nhấn trên nền cùng màu nhạt. */
+/** Thước đo một tỷ lệ (vd. % nhân sự từ Biết việc trở lên): vạch đầy màu nhấn trên nền cùng màu nhạt. */
 export function Meter({ value, label }: { value: number | null; label: string }) {
   const v = Math.max(0, Math.min(100, value ?? 0))
   return (

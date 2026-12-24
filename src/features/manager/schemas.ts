@@ -37,44 +37,6 @@ export const teamProgressPageApiSchema = z.object({
   teams: z.array(teamOptionApiSchema).optional(),
 })
 
-export const approvalItemApiSchema = z.object({
-  id: z.string().uuid(),
-  type: z.enum(['PROMOTION', 'SUBMISSION', 'LEAVE']),
-  requesterName: z.string(),
-  status: z.enum(['PENDING', 'APPROVED', 'REJECTED']),
-  createdAt: z.string().datetime(),
-})
-
-export const promotionBadgeApiSchema = z.object({
-  label: z.string(),
-  tone: z.enum(['success', 'neutral', 'warning', 'danger', 'info']),
-})
-
-export const promotionRequestApiSchema = z.object({
-  id: z.string().uuid(),
-  initials: z.string().optional(),
-  avatarClass: z.string().optional(),
-  name: z.string(),
-  description: z.string(),
-  badges: z.array(promotionBadgeApiSchema),
-  state: z.enum(['actionable', 'waiting', 'done']),
-  stateLabel: z.string().optional(),
-  highlighted: z.boolean().optional(),
-})
-
-export const graderReviewRowApiSchema = z.object({
-  id: z.string().uuid(),
-  employeeName: z.string(),
-  detail: z.string(),
-  graderVerdict: z.enum(['pass', 'fail']),
-})
-
-export const approvalsPageApiSchema = z.object({
-  pendingCount: z.number(),
-  promotions: z.array(promotionRequestApiSchema),
-  graderReviews: z.array(graderReviewRowApiSchema),
-})
-
 export const kpiMonthlyApiSchema = z.object({
   month: z.string(),
   metrics: z.array(
@@ -312,22 +274,4 @@ export const orgItemApiSchema = z.object({
 export const orgCreateResponseApiSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
-})
-
-export const managerSubmissionApiSchema = z.object({
-  id: z.string(),
-  userName: z.string(),
-  team: z.string().nullish(),
-  level: z.string().nullish(),
-  topic: z.string(),
-  objective: z.string(),
-  fileName: z.string().optional(),
-  fileRef: z.string().optional(),
-  url: z.string().optional(),
-  fileMissing: z.boolean().optional(),
-  status: z.enum(['PENDING', 'ACCEPTED', 'REJECTED', 'GRADED']),
-  score: z.number().nullish(),
-  managerComment: z.string().nullish(),
-  hostComment: z.string().nullish(),
-  createdAt: z.string().datetime(),
 })

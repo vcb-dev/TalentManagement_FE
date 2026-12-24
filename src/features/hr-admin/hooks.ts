@@ -12,7 +12,9 @@ import type { IHrEmployeeProfileState } from './components/HrEmployeeProfile/HrE
 import { directManagerPositionIds } from './directManagerOptions'
 import { useEmployeePositions } from './employeePositionHooks'
 import { employeeKeys } from './queryKeys'
-import type { EmployeeFilters } from './types'
+import { dashboardKeys } from '@/features/dashboard/queryKeys'
+import { careerText } from '@/features/employee-career/careerDraft'
+import type { EmployeeCareerPlacement, EmployeeFilters } from './types'
 
 type EmployeeListData = Awaited<ReturnType<typeof employeeApi.getAll>>
 
@@ -81,6 +83,14 @@ export function useTeamLeaderOptions() {
   })
 }
 
+export function useCultureClasses() {
+  return useQuery({
+    queryKey: employeeKeys.cultureClasses(),
+    queryFn: () => employeeApi.getCultureClasses(),
+    staleTime: 5 * 60_000,
+  })
+}
+
 /** Mã định danh NV kế tiếp — gợi ý trên form Thêm nhân sự; BE cấp lại lúc lưu nên không lo trùng. */
 export function useNextEmployeeIdentifier() {
   return useQuery({
@@ -121,6 +131,36 @@ export function useUpdateEmployee() {
     onError: (e) => {
       toast.error(getApiErrorMessage(e) || 'Không thể cập nhật nhân viên')
     },
+  })
+}
+
+/** Đặt cấp + sao; `isPending` kéo dài tới khi danh sách tải lại xong nên thẻ không nháy về giá trị cũ. */
+export function useSetEmployeeCareer() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { id: string; name: string; placement: EmployeeCareerPlacement }) =>
+      employeeApi.setCareer(args.id, args.placement),
+    onSuccess: async (_data, { id, name, placement }) => {
+      toast.success(`Đã cập nhật ${name}: ${careerText(placement)}`)
+      void qc.invalidateQueries({ queryKey: dashboardKeys.all })
+      void qc.invalidateQueries({ queryKey: employeeKeys.detail(id) })
+      void qc.invalidateQueries({ queryKey: employeeKeys.detailEmployeeByID(id) })
+      await qc.invalidateQueries({ queryKey: employeeKeys.lists() })
+    },
+    onError: (e) => {
+      toast.error(getApiErrorMessage(e) || 'Không thể cập nhật cấp độ / sao')
+    },
+  })
+}
+
+/** Nhân sự vừa đủ 3 tháng làm việc — nguồn thông báo trên chuông. */
+export function useTenureMilestones(enabled: boolean) {
+  return useQuery({
+    queryKey: employeeKeys.tenureMilestones(),
+    queryFn: () => employeeApi.getTenureMilestones(),
+    enabled,
+    staleTime: 5 * 60_000,
+    refetchInterval: 30 * 60_000,
   })
 }
 

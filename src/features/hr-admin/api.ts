@@ -12,11 +12,19 @@ import {
   mockCreateEmployee,
   mockDeactivateEmployee,
   mockPatchEmployee,
+  mockSetEmployeeCareer,
   mockUpdateEmployeeProfile,
   type CreateEmployeeMeta,
 } from './mock/mockEmployeesData'
-import { employeeApiSchema, employeeExportApiSchema, employeeListApiSchema } from './schemas'
-import type { EmployeeFilters } from './types'
+import {
+  cultureClassesApiSchema,
+  employeeApiSchema,
+  employeeExportApiSchema,
+  employeeListApiSchema,
+  tenureMilestonesApiSchema,
+} from './schemas'
+import { pickEmployeeListFilters } from './employeeListFilters'
+import type { EmployeeCareerPlacement, EmployeeFilters } from './types'
 
 export type { CreateEmployeeMeta }
 
@@ -60,17 +68,9 @@ function filterParams(filters: Omit<EmployeeFilters, 'page' | 'pageSize'>) {
         : {}),
     status: statusToApi(filters.status),
     search: filters.search,
-    teamId: filters.teamId,
-    startDay: filters.startDay,
-    startMonth: filters.startMonth,
-    startYear: filters.startYear,
-    leaveMonth: filters.leaveMonth,
-    leaveYear: filters.leaveYear,
-    birthMonth: filters.birthMonth,
-    cardStatus: filters.cardStatus,
-    cardColorId: filters.cardColorId,
-    projectId: filters.projectId,
+    ...pickEmployeeListFilters(filters),
     positionIds: filters.positionIds,
+    cultureClassId: filters.cultureClassId,
   }
 }
 
@@ -126,6 +126,28 @@ export const employeeApi = {
     }
     const res = await apiClient.post<unknown>('/employees', input)
     return safeParse(employeeApiSchema, res.data, 'POST /employees')
+  },
+
+  /** Đặt cấp + sao cho một nhân sự — chỉ admin (`career.level.edit`). */
+  setCareer: async (id: string, placement: EmployeeCareerPlacement): Promise<void> => {
+    if (isMockApiEnabled()) {
+      mockSetEmployeeCareer(id, placement)
+      return
+    }
+    await apiClient.patch(`/employees/${id}/career`, placement)
+  },
+
+  getCultureClasses: async () => {
+    if (isMockApiEnabled()) return []
+    const res = await apiClient.get<unknown>('/employees/culture-classes')
+    return safeParse(cultureClassesApiSchema, res.data, 'GET /employees/culture-classes').data
+  },
+
+  /** Nhân sự vừa làm đủ 3 tháng (30 ngày gần nhất), mới nhất trước. */
+  getTenureMilestones: async () => {
+    if (isMockApiEnabled()) return { months: 3, windowDays: 30, data: [] }
+    const res = await apiClient.get<unknown>('/employees/tenure-milestones')
+    return safeParse(tenureMilestonesApiSchema, res.data, 'GET /employees/tenure-milestones')
   },
 
   deactivate: async (id: string) => {

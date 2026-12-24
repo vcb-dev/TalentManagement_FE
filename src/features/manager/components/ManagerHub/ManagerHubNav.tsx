@@ -1,14 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import type { LucideIcon } from 'lucide-react'
-import {
-  BookOpen,
-  CalendarClock,
-  LayoutList,
-  School,
-  Sparkles,
-  Users,
-  FileCheck,
-} from 'lucide-react'
+import { BookOpen, CalendarClock, School, Sparkles, Star, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { usePermission } from '@/hooks/usePermission'
@@ -24,13 +16,7 @@ const MANAGER_NAV: NavDef[] = [
   { to: '/hr-admin', label: 'Danh sách nhân sự', icon: Users, match: 'prefix' },
   { to: '/manager/classes', label: 'Quản lý lớp học', icon: School, match: 'prefix' },
   { to: '/learning-classes', label: 'Lớp học của tôi', icon: School, match: 'prefix' },
-  { to: '/manager/approvals', label: 'Thăng cấp / sao', icon: LayoutList, match: 'prefix' },
-  {
-    to: '/manager/learning-submissions',
-    label: 'Duyệt minh chứng',
-    icon: FileCheck,
-    match: 'prefix',
-  },
+  { to: '/manager/approvals', label: 'Cấp độ & sao', icon: Star, match: 'prefix' },
   { to: '/manager/exercises', label: 'Bài tập lộ trình', icon: BookOpen, match: 'prefix' },
   {
     to: '/manager/exam-schedule',

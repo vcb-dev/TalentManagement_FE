@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
-import { vi } from 'date-fns/locale'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Calendar } from '@/components/ui/calendar'
+import { DatePickerPanel } from '@/components/ui/date-picker-panel'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
@@ -122,7 +121,7 @@ export function PeriodPicker({
           variant="outline"
           aria-label={ariaLabel ? `${ariaLabel}: ${label ?? placeholder}` : undefined}
           className={cn(
-            'h-10 w-full justify-between gap-2 px-3 text-sm font-medium',
+            'h-10 min-h-0 w-full justify-between gap-2 px-3 text-sm font-medium',
             label ? 'text-foreground' : 'text-muted-foreground',
             triggerClassName
           )}
@@ -137,6 +136,7 @@ export function PeriodPicker({
       <PopoverContent
         align="start"
         sideOffset={6}
+        collisionPadding={12}
         className="w-[min(21.5rem,calc(100vw-2rem))] p-0"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
@@ -167,33 +167,17 @@ export function PeriodPicker({
         </div>
 
         {mode === 'day' ? (
-          <Calendar
-            mode="single"
-            locale={vi}
+          <DatePickerPanel
             selected={selectedDate}
             // Đang lọc tháng / năm → mở lịch ngay tại tháng đó để chọn ngày cho nhanh.
-            defaultMonth={
-              selectedDate ?? (value.year ? new Date(value.year, (value.month ?? 1) - 1, 1) : now)
-            }
-            captionLayout="dropdown"
-            // Đổi tháng / năm bằng 2 ô chọn trên đầu lịch — mũi tên mặc định đè lên lưới ngày khi
-            // lịch nằm gọn trong popover.
-            hideNavigation
-            formatters={{ formatMonthDropdown: (month: Date) => `Tháng ${month.getMonth() + 1}` }}
-            startMonth={new Date(minYear, 0, 1)}
-            endMonth={new Date(maxYear, 11, 31)}
-            onSelect={(date) => {
-              if (!date) return
+            initialMonth={value.year ? new Date(value.year, (value.month ?? 1) - 1, 1) : undefined}
+            minDate={new Date(minYear, 0, 1)}
+            maxDate={new Date(maxYear, 11, 31)}
+            onSelect={(date) =>
               commit({ day: date.getDate(), month: date.getMonth() + 1, year: date.getFullYear() })
-            }}
-            className="mx-auto w-fit animate-none rounded-none border-0 p-3 shadow-none"
-            classNames={{
-              // Nhãn tháng / năm gọn một dòng (mặc định chữ in hoa giãn rộng, "Tháng 10" bị xuống dòng).
-              caption_label:
-                'inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-foreground',
-              dropdown_root:
-                'calendar-caption-dropdown relative flex h-10 min-h-10 w-full min-w-0 items-center justify-center rounded-xl border px-3 transition-colors hover:bg-muted/50',
-            }}
+            }
+            hideFooter
+            className="w-full"
           />
         ) : null}
 

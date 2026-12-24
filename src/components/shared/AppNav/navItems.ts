@@ -462,15 +462,8 @@ const MANAGER_OPS_ITEMS: AppNavItem[] = [
   },
   {
     to: '/manager/approvals',
-    label: 'Duyệt thăng cấp / sao',
+    label: 'Cấp độ & sao',
     icon: ShieldCheck,
-    match: 'prefix',
-    permissionId: 'manager.approvals',
-  },
-  {
-    to: '/manager/learning-submissions',
-    label: 'Duyệt minh chứng lộ trình',
-    icon: ClipboardList,
     match: 'prefix',
     permissionId: 'manager.approvals',
   },
@@ -692,7 +685,6 @@ export function groupedSidebarNavItems(
         ...find(MANAGER_OPS_ITEMS, '/manager/exam-schedule'),
         ...find(TEACHER_HEADER_ITEMS, '/exam/grader'),
         ...find(MANAGER_OPS_ITEMS, '/manager/approvals'),
-        ...find(MANAGER_OPS_ITEMS, '/manager/learning-submissions'),
       ]),
     },
     {
