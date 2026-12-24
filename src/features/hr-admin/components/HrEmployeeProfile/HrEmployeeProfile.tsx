@@ -56,6 +56,7 @@ import {
   type UserSelfFieldSpec,
 } from '@/features/profile/userSelfFormLayout'
 import { usePermission } from '@/hooks/usePermission'
+import { EmployeeDocumentsPanel } from '@/features/hr-documents/components/EmployeeDocumentsPanel'
 import { getApiErrorMessage } from '@/lib/axios'
 import { resolvePublicAssetUrl } from '@/lib/publicAssetUrl'
 import { ROLE_LABEL_VI } from '@/lib/roleLabels'
@@ -654,6 +655,8 @@ export function HrEmployeeProfile({ employee, initialTab = 'overview' }: HrEmplo
   const canEditLoginCredential = canEditEmployee
   const canEditPosition = canEditEmployee
   const canManagePositions = canId('position.manage')
+  // Giấy tờ hành chính: HR sửa hồ sơ hoặc admin kho tài liệu — xem & thêm / sửa / xoá như nhau.
+  const canManageRecords = canId('hr.employees.edit') || canId('hr.documents.manage')
   const { data: positionCatalog } = useEmployeePositions()
   const { mutate: patchUser, isPending: patchPending } = useUpdateEmployeeById()
   const { data: employeeSummary } = useEmployee(employee.id)
@@ -1055,7 +1058,7 @@ export function HrEmployeeProfile({ employee, initialTab = 'overview' }: HrEmplo
   const showAccountAction =
     !canManageEmploymentStatus && (isInactive ? canReactivate : canDeactivate)
 
-  const tabs = PROFILE_TAB_ORDER.map((id) => ({
+  const tabs = PROFILE_TAB_ORDER.filter((id) => id !== 'records' || canManageRecords).map((id) => ({
     id,
     label: id === 'other' ? 'Tài khoản & khác' : PROFILE_TAB_LABEL[id],
     missing: tabMissing[id],
@@ -1198,6 +1201,10 @@ export function HrEmployeeProfile({ employee, initialTab = 'overview' }: HrEmplo
             />
             <OrgChangeHistory employeeId={employee.id} />
           </>
+        ) : null}
+
+        {tab === 'records' && canManageRecords ? (
+          <EmployeeDocumentsPanel owner={{ kind: 'employee', userId: employee.id }} canManage />
         ) : null}
 
         {tab === 'other' ? (

@@ -309,6 +309,24 @@ const nodes: PermissionNode[] = [
   },
 
   // Không nằm trong template role nào — BE migration cấp sẵn cho tài khoản admin dùng chung.
+  // Giấy tờ trong hồ sơ từng nhân sự vẫn theo `hr.employees.edit`; quyền này để quản lý kho
+  // tài liệu hành chính + đầu mục giấy tờ (và cũng sửa được giấy tờ trong hồ sơ).
+  {
+    id: 'mod.hr_documents',
+    parentId: null,
+    label: 'Tài liệu hành chính nhân sự',
+    kind: 'module',
+    scope: 'global',
+  },
+  {
+    id: 'hr.documents.manage',
+    parentId: 'mod.hr_documents',
+    label: 'Quản lý kho tài liệu hành chính & đầu mục giấy tờ nhân sự',
+    kind: 'function',
+    scope: 'global',
+  },
+
+  // Không nằm trong template role nào — BE migration cấp sẵn cho tài khoản admin dùng chung.
   {
     id: 'mod.grading_config',
     parentId: null,
@@ -504,6 +522,7 @@ export const PERMISSION_MODULE_IDS_UI_ORDER: readonly string[] = [
   'mod.activity',
   'mod.class_members',
   'mod.position',
+  'mod.hr_documents',
   'mod.grading_config',
   'mod.manager',
   'mod.bod',
@@ -558,6 +577,10 @@ export const PERMISSION_MODULE_UI_SCREENS: Readonly<Record<string, readonly stri
   ],
   'mod.position': [
     'Danh sách chức vụ và quyền đi kèm (nút "Quản lý danh sách chức vụ" ở hồ sơ nhân sự, /hr-admin/$mãNhânViên)',
+  ],
+  'mod.hr_documents': [
+    'Kho tài liệu hành chính và đầu mục giấy tờ (/hr-admin/documents)',
+    'Thêm / sửa / xoá giấy tờ trong tab "Hồ sơ hành chính" của hồ sơ nhân sự (/hr-admin/$mãNhânViên)',
   ],
   'mod.grading_config': [
     'Ngưỡng đạt chung của bài phản tư và ngưỡng riêng từng đợt (/manager/exam-schedule) — cần kèm quyền vào trang Lịch thi',

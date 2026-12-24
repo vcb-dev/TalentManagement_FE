@@ -2,7 +2,15 @@ import { parseStoredDateToInputValue } from '@/features/profile/profileDateUtils
 import { USER_SELF_FORM_SECTIONS } from '@/features/profile/userSelfFormLayout'
 import type { MeUserDisplayKey } from '@/features/profile/userSelf.types'
 
-export type ProfileTabId = 'overview' | 'work' | 'personal' | 'docs' | 'family' | 'other'
+export type ProfileTabId =
+  | 'overview'
+  | 'work'
+  | 'personal'
+  | 'docs'
+  /** Giấy tờ hành chính (hợp đồng, quyết định…) do HR tải lên — không có ô thông tin nào. */
+  | 'records'
+  | 'family'
+  | 'other'
 
 export type ProfileSectionId =
   | 'position'
@@ -177,6 +185,7 @@ export const PROFILE_TAB_LABEL: Record<ProfileTabId, string> = {
   work: 'Công việc',
   personal: 'Cá nhân',
   docs: 'Giấy tờ & tài chính',
+  records: 'Hồ sơ hành chính',
   family: 'Gia đình',
   other: 'Khác',
 }
@@ -186,6 +195,7 @@ export const PROFILE_TAB_ORDER: ProfileTabId[] = [
   'work',
   'personal',
   'docs',
+  'records',
   'family',
   'other',
 ]

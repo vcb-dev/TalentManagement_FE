@@ -37,6 +37,7 @@ import { MyCvUploadField } from '@/features/hr-admin/components/CvAttachmentFiel
 import { MyProjectsField } from './MyProjectsField'
 import { employeeCardStatusLabel } from '@/features/hr-admin/employeeCard'
 import { MyIdCardPhotoUploadField } from '@/features/hr-admin/components/IdCardPhotoField'
+import { EmployeeDocumentsPanel } from '@/features/hr-documents/components/EmployeeDocumentsPanel'
 import {
   ProfileDateField,
   ProfileInputField,
@@ -98,6 +99,9 @@ import {
   buildTeamLeaderOptionGroups,
   type TeamLeaderOptionGroup,
 } from '@/features/hr-admin/teamLeaderOptions'
+
+/** Giấy tờ hành chính của chính mình — chỉ xem & tải về. */
+const SELF_DOCUMENTS_OWNER = { kind: 'self' } as const
 
 export interface MyProfileScreenProps {
   page: MyProfilePage | undefined
@@ -755,6 +759,10 @@ function MyProfileScreenLoaded({
         )}
 
         {tab === 'work' ? projectsCard : null}
+
+        {tab === 'records' ? (
+          <EmployeeDocumentsPanel owner={SELF_DOCUMENTS_OWNER} canManage={false} />
+        ) : null}
       </ProfilePageFrame>
     </FormProvider>
   )

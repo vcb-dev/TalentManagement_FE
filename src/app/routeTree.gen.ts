@@ -54,6 +54,7 @@ import { Route as ProtectedLeaderKpiOkrRouteImport } from './routes/_protected/l
 import { Route as ProtectedLeaderKpiApprovalRouteImport } from './routes/_protected/leader/kpi-approval'
 import { Route as ProtectedHrAdminOrgRouteImport } from './routes/_protected/hr-admin/org'
 import { Route as ProtectedHrAdminNewRouteImport } from './routes/_protected/hr-admin/new'
+import { Route as ProtectedHrAdminDocumentsRouteImport } from './routes/_protected/hr-admin/documents'
 import { Route as ProtectedHrAdminEmployeeIdRouteImport } from './routes/_protected/hr-admin/$employeeId'
 import { Route as ProtectedExamGraderRouteImport } from './routes/_protected/exam/grader'
 import { Route as ProtectedBodTraineeRankingRouteImport } from './routes/_protected/bod/trainee-ranking'
@@ -318,6 +319,12 @@ const ProtectedHrAdminNewRoute = ProtectedHrAdminNewRouteImport.update({
   path: '/hr-admin/new',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
+const ProtectedHrAdminDocumentsRoute =
+  ProtectedHrAdminDocumentsRouteImport.update({
+    id: '/hr-admin/documents',
+    path: '/hr-admin/documents',
+    getParentRoute: () => ProtectedRouteRoute,
+  } as any)
 const ProtectedHrAdminEmployeeIdRoute =
   ProtectedHrAdminEmployeeIdRouteImport.update({
     id: '/hr-admin/$employeeId',
@@ -480,6 +487,7 @@ export interface FileRoutesByFullPath {
   '/bod/trainee-ranking': typeof ProtectedBodTraineeRankingRoute
   '/exam/grader': typeof ProtectedExamGraderRoute
   '/hr-admin/$employeeId': typeof ProtectedHrAdminEmployeeIdRoute
+  '/hr-admin/documents': typeof ProtectedHrAdminDocumentsRoute
   '/hr-admin/new': typeof ProtectedHrAdminNewRoute
   '/hr-admin/org': typeof ProtectedHrAdminOrgRoute
   '/leader/kpi-approval': typeof ProtectedLeaderKpiApprovalRoute
@@ -548,6 +556,7 @@ export interface FileRoutesByTo {
   '/bod/trainee-ranking': typeof ProtectedBodTraineeRankingRoute
   '/exam/grader': typeof ProtectedExamGraderRoute
   '/hr-admin/$employeeId': typeof ProtectedHrAdminEmployeeIdRoute
+  '/hr-admin/documents': typeof ProtectedHrAdminDocumentsRoute
   '/hr-admin/new': typeof ProtectedHrAdminNewRoute
   '/hr-admin/org': typeof ProtectedHrAdminOrgRoute
   '/leader/kpi-approval': typeof ProtectedLeaderKpiApprovalRoute
@@ -619,6 +628,7 @@ export interface FileRoutesById {
   '/_protected/bod/trainee-ranking': typeof ProtectedBodTraineeRankingRoute
   '/_protected/exam/grader': typeof ProtectedExamGraderRoute
   '/_protected/hr-admin/$employeeId': typeof ProtectedHrAdminEmployeeIdRoute
+  '/_protected/hr-admin/documents': typeof ProtectedHrAdminDocumentsRoute
   '/_protected/hr-admin/new': typeof ProtectedHrAdminNewRoute
   '/_protected/hr-admin/org': typeof ProtectedHrAdminOrgRoute
   '/_protected/leader/kpi-approval': typeof ProtectedLeaderKpiApprovalRoute
@@ -689,6 +699,7 @@ export interface FileRouteTypes {
     | '/bod/trainee-ranking'
     | '/exam/grader'
     | '/hr-admin/$employeeId'
+    | '/hr-admin/documents'
     | '/hr-admin/new'
     | '/hr-admin/org'
     | '/leader/kpi-approval'
@@ -757,6 +768,7 @@ export interface FileRouteTypes {
     | '/bod/trainee-ranking'
     | '/exam/grader'
     | '/hr-admin/$employeeId'
+    | '/hr-admin/documents'
     | '/hr-admin/new'
     | '/hr-admin/org'
     | '/leader/kpi-approval'
@@ -827,6 +839,7 @@ export interface FileRouteTypes {
     | '/_protected/bod/trainee-ranking'
     | '/_protected/exam/grader'
     | '/_protected/hr-admin/$employeeId'
+    | '/_protected/hr-admin/documents'
     | '/_protected/hr-admin/new'
     | '/_protected/hr-admin/org'
     | '/_protected/leader/kpi-approval'
@@ -1197,6 +1210,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProtectedHrAdminNewRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
+    '/_protected/hr-admin/documents': {
+      id: '/_protected/hr-admin/documents'
+      path: '/hr-admin/documents'
+      fullPath: '/hr-admin/documents'
+      preLoaderRoute: typeof ProtectedHrAdminDocumentsRouteImport
+      parentRoute: typeof ProtectedRouteRoute
+    }
     '/_protected/hr-admin/$employeeId': {
       id: '/_protected/hr-admin/$employeeId'
       path: '/hr-admin/$employeeId'
@@ -1408,6 +1428,7 @@ interface ProtectedRouteRouteChildren {
   ProtectedBodTraineeRankingRoute: typeof ProtectedBodTraineeRankingRoute
   ProtectedExamGraderRoute: typeof ProtectedExamGraderRoute
   ProtectedHrAdminEmployeeIdRoute: typeof ProtectedHrAdminEmployeeIdRoute
+  ProtectedHrAdminDocumentsRoute: typeof ProtectedHrAdminDocumentsRoute
   ProtectedHrAdminNewRoute: typeof ProtectedHrAdminNewRoute
   ProtectedHrAdminOrgRoute: typeof ProtectedHrAdminOrgRoute
   ProtectedLeaderKpiApprovalRoute: typeof ProtectedLeaderKpiApprovalRoute
@@ -1471,6 +1492,7 @@ const ProtectedRouteRouteChildren: ProtectedRouteRouteChildren = {
   ProtectedBodTraineeRankingRoute: ProtectedBodTraineeRankingRoute,
   ProtectedExamGraderRoute: ProtectedExamGraderRoute,
   ProtectedHrAdminEmployeeIdRoute: ProtectedHrAdminEmployeeIdRoute,
+  ProtectedHrAdminDocumentsRoute: ProtectedHrAdminDocumentsRoute,
   ProtectedHrAdminNewRoute: ProtectedHrAdminNewRoute,
   ProtectedHrAdminOrgRoute: ProtectedHrAdminOrgRoute,
   ProtectedLeaderKpiApprovalRoute: ProtectedLeaderKpiApprovalRoute,
