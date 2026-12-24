@@ -4,6 +4,13 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
+/**
+ * Đọc file Word (.docx → trình soạn thảo tài liệu hành chính) — chunk riêng để chỉ nạp khi mở file
+ * Word để sửa (import động), không dồn vào `vendor-misc` nạp ngay từ đầu.
+ */
+const MAMMOTH_MODULES =
+  /node_modules\/(mammoth|lop|duck|option|underscore|dingbat-to-unicode|@xmldom\/xmldom)\//
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = (env.VITE_API_URL || 'http://127.0.0.1:3003').replace(/\/$/, '')
@@ -79,6 +86,10 @@ export default defineConfig(({ mode }) => {
               id.includes('node_modules/motion-utils')
             ) {
               return 'vendor-motion'
+            }
+
+            if (MAMMOTH_MODULES.test(id)) {
+              return 'vendor-mammoth'
             }
 
             if (

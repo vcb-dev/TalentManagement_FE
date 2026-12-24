@@ -37,6 +37,7 @@ import {
   ShoppingBag,
   Coins,
   FileText,
+  FolderOpen,
   Settings,
 } from 'lucide-react'
 import { createElement } from 'react'
@@ -230,6 +231,7 @@ const HR_ITEMS: AppNavItem[] = [
       if (p.startsWith('/hr-admin/kpi-catalog')) return false
       if (p.startsWith('/hr-admin/settings/kpi-windows')) return false
       if (p.startsWith('/hr-admin/settings/company-landing')) return false
+      if (p === '/hr-admin/documents' || p.startsWith('/hr-admin/documents/')) return false
       return p === '/hr-admin' || p.startsWith('/hr-admin/')
     },
     search: { page: 1 },
@@ -241,6 +243,14 @@ const HR_ITEMS: AppNavItem[] = [
     icon: Network,
     match: 'prefix',
     permissionId: 'hr.org.manage',
+  },
+  {
+    // Kho tài liệu hành chính + đầu mục giấy tờ trong hồ sơ nhân sự — chỉ admin.
+    to: '/hr-admin/documents',
+    label: 'Tài liệu hành chính',
+    icon: FolderOpen,
+    match: 'prefix',
+    permissionId: 'hr.documents.manage',
   },
   {
     to: '/kpi-okr-compliance',
@@ -697,6 +707,7 @@ export function groupedSidebarNavItems(
         ...find(HR_ITEMS, '/hr-admin'),
         ...CHECKLIST_ITEMS.filter((i) => i.permissionId),
         ...find(HR_ITEMS, '/hr-admin/org'),
+        ...find(HR_ITEMS, '/hr-admin/documents'),
         ...find(HR_ITEMS, '/kpi-okr-compliance'),
         ...find(HR_ITEMS, '/hr-admin/kpi-catalog/SALES_NV'),
         ...find(MANAGER_OPS_ITEMS, '/manager/kpi-okr/leader-review'),
