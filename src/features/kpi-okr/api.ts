@@ -586,7 +586,7 @@ export const performanceApi = {
     return res.data
   },
 
-  /** Upload ảnh minh chứng KPI → `{ url }` dạng `/uploads/kpi-evidence/...` (ghép vào Evidence). */
+  /** Upload ảnh minh chứng KPI → `{ url }` là link kho file (ghép vào Evidence). */
   uploadKpiEvidenceImage: async (file: File): Promise<{ url: string }> => {
     if (isMockApiEnabled()) {
       await new Promise((r) => setTimeout(r, 300))
