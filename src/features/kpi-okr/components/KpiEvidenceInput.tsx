@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { getApiErrorMessage } from '@/lib/axios'
-import { resolvePublicAssetUrl } from '@/lib/publicAssetUrl'
+import { isUploadedFileRef, resolvePublicAssetUrl } from '@/lib/publicAssetUrl'
 import { performanceApi } from '@/features/kpi-okr/api'
 import {
   validateUploadFile,
@@ -21,7 +21,7 @@ function stripTrailingJunk(pathMatch: string): string {
 function isKpiEvidenceUploadOnlyLine(line: string): boolean {
   const t = line.trim()
   if (!t) return false
-  return /^\/uploads\/kpi-evidence\/\S+$/.test(t) || /^uploads\/kpi-evidence\/\S+$/.test(t)
+  return isUploadedFileRef(t, 'kpi-evidence') || /^uploads\/kpi-evidence\/\S+$/.test(t)
 }
 
 function partitionEvidenceForDisplay(value: string): { visible: string; uploadLines: string[] } {
@@ -41,7 +41,7 @@ function partitionEvidenceForDisplay(value: string): { visible: string; uploadLi
   }
 }
 
-/** Text evidence hiển thị (bảng/read-only): ẩn dòng chỉ là đường dẫn upload `/uploads/kpi-evidence/...` — preview ảnh vẫn lấy từ trường đầy đủ. */
+/** Text evidence hiển thị (bảng/read-only): ẩn dòng chỉ là link ảnh đã upload — preview ảnh vẫn lấy từ trường đầy đủ. */
 export function evidenceTextWithoutUploadPaths(evidence: string | null | undefined): string {
   if (!evidence?.trim()) return ''
   const { visible } = partitionEvidenceForDisplay(evidence)
@@ -204,7 +204,7 @@ export function EvidenceImagePreviews({
   )
 }
 
-/** Evidence: textarea + dán link + upload ảnh (URL `/uploads/kpi-evidence/` được ghép vào nội dung). */
+/** Evidence: textarea + dán link + upload ảnh (link ảnh được ghép vào nội dung). */
 export function KpiEvidenceInput({
   value,
   onChange,

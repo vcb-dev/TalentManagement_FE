@@ -1,3 +1,16 @@
+/**
+ * File do BE trả về sau khi upload vào `folder`: link kho file `https://<BE>/storage/files/<folder>/…`
+ * hoặc đường dẫn kiểu cũ `/uploads/<folder>/…`.
+ */
+export function isUploadedFileRef(ref: string, folder: string): boolean {
+  const t = ref.trim()
+  if (/\s/.test(t)) return false
+  const path = t.replace(/^https?:\/\/[^/?#]+(?=\/storage\/files\/)/i, '')
+  return [`/storage/files/${folder}/`, `/uploads/${folder}/`].some(
+    (prefix) => path.startsWith(prefix) && path.length > prefix.length
+  )
+}
+
 /** URL hiển thị ảnh: URL đầy đủ, `/uploads/...` (ghép host API khi cần), hoặc đường dẫn FE tĩnh (vd. `/Image_VCB/...`). */
 export function resolvePublicAssetUrl(ref: string | null | undefined): string | undefined {
   const t = ref?.trim()

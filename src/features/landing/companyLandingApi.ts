@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/axios'
 import { isMockApiEnabled } from '@/lib/mockEnv'
+import { isUploadedFileRef } from '@/lib/publicAssetUrl'
 
 export async function fetchCompanyLandingPublic(): Promise<Record<string, unknown> | null> {
   const res = await apiClient.get<{ content: Record<string, unknown> | null }>(
@@ -17,7 +18,7 @@ export async function putCompanyLandingContent(
   return res.data.content
 }
 
-/** Ảnh landing — `multipart/form-data`, field `file`. Trả về đường dẫn `/uploads/company-landing/...`. */
+/** Ảnh landing — `multipart/form-data`, field `file`. Trả về link ảnh trong kho file. */
 export async function uploadCompanyLandingImage(file: File): Promise<{ url: string }> {
   if (isMockApiEnabled()) {
     await new Promise((r) => setTimeout(r, 350))
@@ -37,8 +38,8 @@ export async function uploadCompanyLandingImage(file: File): Promise<{ url: stri
     ],
   })
   const url = pickCompanyLandingUploadUrl(res.data)
-  if (!url.startsWith('/uploads/company-landing/')) {
-    throw new Error('Phản hồi upload không hợp lệ — thiếu URL trong /uploads/company-landing/')
+  if (!isUploadedFileRef(url, 'company-landing')) {
+    throw new Error('Phản hồi upload không hợp lệ — thiếu link ảnh từ máy chủ')
   }
   const leaf = url.split('/').pop() ?? ''
   if (!/\.(jpe?g|png|gif|webp)$/i.test(leaf)) {

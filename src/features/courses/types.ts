@@ -11,7 +11,7 @@ export type CourseMaterial = {
   sectionId: string | null
   title: string
   url: string | null
-  /** Supabase public URL hoặc `/uploads/course-materials/…` (mở qua `resolveFileUrl`). */
+  /** Link kho file hoặc `/uploads/course-materials/…` (mở qua `resolveFileUrl`). */
   fileRef: string | null
   fileName: string | null
   note: string | null

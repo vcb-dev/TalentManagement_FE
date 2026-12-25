@@ -28,7 +28,7 @@ function Block({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** Xem trước ảnh + nhập đường dẫn + tải file thay thế (lưu dưới `/uploads/company-landing/`). */
+/** Xem trước ảnh + nhập đường dẫn + tải file thay thế (lưu vào kho file, folder `company-landing`). */
 export function LandingImageField<T extends FieldValues>({
   control,
   name,
@@ -68,7 +68,7 @@ export function LandingImageField<T extends FieldValues>({
                     onError={() => {
                       if (!localPreview) {
                         toast.error(
-                          'Không tải được ảnh — kiểm tra đường dẫn và máy chủ có phục vụ /uploads không'
+                          'Không tải được ảnh — kiểm tra lại đường dẫn hoặc tải ảnh lên lại'
                         )
                       }
                     }}
@@ -83,7 +83,7 @@ export function LandingImageField<T extends FieldValues>({
                 <Input
                   dir="ltr"
                   className="font-mono text-sm"
-                  placeholder="/Image_VCB/... hoặc /uploads/company-landing/..."
+                  placeholder="/Image_VCB/... hoặc https://..."
                   value={raw}
                   onChange={(e) => field.onChange(e.target.value)}
                 />
