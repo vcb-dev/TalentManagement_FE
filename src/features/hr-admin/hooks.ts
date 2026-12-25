@@ -8,13 +8,12 @@ import {
   type IdCardPhotoField,
   type PrivateDocField,
 } from './api'
-import type { IHrEmployeeProfileState } from './components/HrEmployeeProfile/HrEmployeeProfile'
 import { directManagerPositionIds } from './directManagerOptions'
 import { useEmployeePositions } from './employeePositionHooks'
 import { employeeKeys } from './queryKeys'
 import { dashboardKeys } from '@/features/dashboard/queryKeys'
 import { careerText } from '@/features/employee-career/careerDraft'
-import type { EmployeeCareerPlacement, EmployeeFilters } from './types'
+import type { EditEmployeeBody, EmployeeCareerPlacement, EmployeeFilters } from './types'
 
 type EmployeeListData = Awaited<ReturnType<typeof employeeApi.getAll>>
 
@@ -252,7 +251,7 @@ export function useUploadAttachment() {
 export function useUpdateEmployeeById() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (args: { id: string; patch: IHrEmployeeProfileState }) => {
+    mutationFn: (args: { id: string; patch: EditEmployeeBody }) => {
       return employeeApi.updateEmployeeById(args.id, args.patch)
     },
     onSuccess: (_data, { id }) => {

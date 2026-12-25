@@ -24,7 +24,7 @@ import {
   tenureMilestonesApiSchema,
 } from './schemas'
 import { pickEmployeeListFilters } from './employeeListFilters'
-import type { EmployeeCareerPlacement, EmployeeFilters } from './types'
+import type { EditEmployeeBody, EmployeeCareerPlacement, EmployeeFilters } from './types'
 
 export type { CreateEmployeeMeta }
 
@@ -214,9 +214,9 @@ export const employeeApi = {
   },
 
   // update employee by id
-  updateEmployeeById: async (id: string, patch: IHrEmployeeProfileState) => {
+  updateEmployeeById: async (id: string, patch: EditEmployeeBody) => {
     if (isMockApiEnabled()) {
-      const row = mockUpdateEmployeeProfile(id, patch)
+      const row = mockUpdateEmployeeProfile(id, patch as Partial<IHrEmployeeProfileState>)
       if (!row) {
         const err = new Error('Not found') as Error & { status?: number }
         err.status = 404

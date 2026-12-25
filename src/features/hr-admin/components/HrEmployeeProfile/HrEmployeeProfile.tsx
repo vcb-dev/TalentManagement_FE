@@ -42,10 +42,7 @@ import {
 } from '@/features/profile/components/ProfileLayout'
 import { useUploadMePortrait } from '@/features/profile/hooks'
 import { requiredProfileFields } from '@/features/profile/profileCompleteness'
-import {
-  formatUserDateForReadonlyDisplay,
-  parseStoredDateToInputValue,
-} from '@/features/profile/profileDateUtils'
+import { formatUserDateForReadonlyDisplay } from '@/features/profile/profileDateUtils'
 import { type MeUserDisplayKey, type MeUserSelf } from '@/features/profile/userSelf.types'
 import {
   employeeCodeInputRequiredMessage,
@@ -83,10 +80,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   buildDirectManagerSelectOptions,
-  directManagerIdToStoredName,
   resolveDirectManagerFormValue,
   type DirectManagerOption,
 } from '../../directManagerOptions'
+import {
+  buildEmployeeProfilePatch,
+  storedExtraTeamIds,
+  storedFormValue,
+  type EmployeeProfileEdit,
+} from '../../employeeProfilePatch'
 import {
   useAnyActionPending,
   useDeactivateEmployee,
@@ -107,7 +109,7 @@ import {
   compactIdentityNumber,
 } from '../../schemas'
 import { teamPositionOptions } from '../../teamPositionOptions'
-import { EMPLOYEE_PATCH_KEYS, type EditEmployeeBody, type EmployeePatchKey } from '../../types'
+import { EMPLOYEE_PATCH_KEYS, type EmployeePatchKey } from '../../types'
 import {
   EMPLOYEE_CARD_STATUSES,
   EMPLOYEE_CARD_STATUS_LABEL,
@@ -117,7 +119,7 @@ import { EmployeeCardColorField } from '../EmployeeCard'
 import { EmployeePositionField } from '../EmployeePosition'
 import { positionDisplayName } from '../../employeePosition'
 import { useEmployeePositions } from '../../employeePositionHooks'
-import { EmployeeExtraTeamsField, extraTeamIdsEqual } from '../EmployeeExtraTeamsField'
+import { EmployeeExtraTeamsField } from '../EmployeeExtraTeamsField'
 import { EmployeeProjectsCard } from '../EmployeeProjects'
 import { EmployeeChecklistsCard } from '@/features/checklist/components/EmployeeChecklistsCard'
 import { EmployeeOrderNumberField } from './EmployeeOrderNumberField'
@@ -151,20 +153,11 @@ const EMPLOYMENT_STATUS_OPTIONS: { value: EmploymentStatusUi; label: string }[] 
 
 /** `role` được khai báo `string` (khớp `EmployeePatchKey`) — BE bỏ qua field này ở PATCH hr/:id.
  * Role đổi theo chức vụ: `positionId` gửi qua `useUpdateEmployee` (PATCH /employees/:id), xem `onSaveProfile`. */
-type EditRecord = Record<EmployeePatchKey, string> & {
-  extraTeamIds: string[]
+type EditRecord = EmployeeProfileEdit & {
   employmentStatusUi: EmploymentStatusUi
   /** Chức vụ — '' = chưa có (dữ liệu cũ). */
   positionId: string
 }
-
-/** Tải lên qua endpoint riêng — không gửi trong PATCH để khỏi ghi đè file vừa tải bằng giá trị cũ. */
-const UPLOAD_MANAGED_KEYS: ReadonlySet<EmployeePatchKey> = new Set([
-  'portraitRef',
-  'attachmentIdFront',
-  'attachmentIdBack',
-  'cvAttachmentRef',
-])
 
 /** Field chỉ HR thấy (ngày nghỉ việc) chèn vào layout dùng chung với "Hồ sơ của tôi". */
 const HR_FORM_SECTIONS = USER_SELF_FORM_SECTIONS.map((section) => ({
@@ -286,19 +279,13 @@ function userToEdit(
   managers: Pick<EmployeeEntity, 'id' | 'name'>[] = []
 ): EditRecord {
   const r = emptyEditRecord()
-  for (const k of EMPLOYEE_PATCH_KEYS) {
-    if (isDateFormField(k)) {
-      r[k] = parseStoredDateToInputValue(u[k])
-    } else {
-      r[k] = u[k] == null ? '' : String(u[k])
-    }
-  }
+  for (const k of EMPLOYEE_PATCH_KEYS) r[k] = storedFormValue(u, k)
   if (!r.displayName && u.fullNameLegal) {
     r.displayName = u.fullNameLegal
   }
   const resolvedManager = resolveDirectManagerFormValue(u.directManager, managers)
   r.directManager = resolvedManager === '__none' ? '' : resolvedManager
-  r.extraTeamIds = u.extraTeamIds ?? u.teamIds?.slice(1) ?? []
+  r.extraTeamIds = storedExtraTeamIds(u)
   r.employmentStatusUi = resolveEmploymentStatusUi(u)
   r.role = toDisplayRole(u.role)
   r.positionId = u.positionId ?? ''
@@ -309,29 +296,6 @@ function toDisplayRole(role: string | null | undefined): Role {
   const value = role ?? 'MEMBER'
   if (value in ROLE_LABEL_VI) return value as Role
   return 'MEMBER'
-}
-
-function toPatch(
-  edit: EditRecord,
-  original: IHrEmployeeProfileState,
-  managers: Pick<EmployeeEntity, 'id' | 'name'>[]
-): EditEmployeeBody {
-  const nz = (s: string) => (s.trim() === '' ? null : s.trim())
-  const body = {} as EditEmployeeBody
-  for (const k of EMPLOYEE_PATCH_KEYS) {
-    if (UPLOAD_MANAGED_KEYS.has(k)) continue
-    body[k] =
-      k === 'directManager'
-        ? directManagerIdToStoredName(edit.directManager, managers)
-        : k === 'teamLeaderUserId' && edit[k] === TEAM_LEADER_NONE
-          ? null
-          : nz(edit[k] ?? '')
-  }
-  const origExtras = original.extraTeamIds ?? original.teamIds?.slice(1) ?? []
-  if (!extraTeamIdsEqual(edit.extraTeamIds ?? [], origExtras)) {
-    body.extraTeamIds = edit.extraTeamIds ?? []
-  }
-  return body
 }
 
 function employeeCodeInputRules(required: boolean, label: string) {
@@ -800,7 +764,14 @@ export function HrEmployeeProfile({ employee, initialTab = 'overview' }: HrEmplo
   const initialEmploymentStatusUi = resolveEmploymentStatusUi(employee, employeeSummary?.status)
   const onSaveProfile = handleSubmit(
     (values) => {
-      const profilePatch = toPatch(values, employee, managers) as unknown as IHrEmployeeProfileState
+      if (!editingSection) return
+      const profilePatch = buildEmployeeProfilePatch({
+        sectionId: editingSection,
+        edit: values,
+        employee,
+        managers,
+        targetRole: selectedRole,
+      })
       const statusChanged =
         canManageEmploymentStatus && values.employmentStatusUi !== initialEmploymentStatusUi
       const positionChanged =
@@ -820,6 +791,13 @@ export function HrEmployeeProfile({ employee, initialTab = 'overview' }: HrEmplo
         if (Object.keys(orgPatch).length > 0) {
           updateEmployee.mutate({ id: employee.id, patch: orgPatch })
         }
+      }
+
+      if (Object.keys(profilePatch).length === 0) {
+        if (statusChanged || positionChanged) applyOrgChanges()
+        else toast.info('Chưa có thay đổi nào để lưu')
+        setEditingSection(null)
+        return
       }
 
       patchUser(
@@ -923,7 +901,7 @@ export function HrEmployeeProfile({ employee, initialTab = 'overview' }: HrEmplo
     teamOptional: roleMayHaveNoTeam(selectedRole),
   }
 
-  const extraTeamIds = employee.extraTeamIds ?? employee.teamIds?.slice(1) ?? []
+  const extraTeamIds = storedExtraTeamIds(employee)
   const statusUi = initialEmploymentStatusUi
   const statusText = employeeSummary
     ? statusLabelVi(employeeSummary.status)
