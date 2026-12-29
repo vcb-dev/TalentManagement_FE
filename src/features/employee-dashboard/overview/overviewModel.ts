@@ -308,8 +308,52 @@ export function genderParts(rows: Hr['byGender']): SplitPart[] {
   ].filter((p) => p.count > 0)
 }
 
+type CareerLevels = OverviewSummary['career']['levels']
+
+/** Đủ 5 cấp từ thấp lên cao, kể cả cấp chưa có ai. */
+export function levelParts(levels: CareerLevels): SplitPart[] {
+  return levels.map((l, i) => ({
+    key: l.key,
+    label: `Cấp ${i + 1} · ${LEVEL_LABEL[l.key]}`,
+    count: l.count,
+    color: `var(--viz-level-${i + 1})`,
+  }))
+}
+
+/** Số người theo số sao, gộp mọi cấp có tính sao; `members` = mỗi cấp góp bao nhiêu người. */
+export function starParts(levels: CareerLevels): SplitPart[] {
+  const starred = levels.filter((l) => l.stars.length > 0)
+  const steps = Math.max(0, ...starred.map((l) => l.stars.length))
+  return Array.from({ length: steps }, (_, n) => {
+    const members = starred.flatMap((l) => {
+      const count = l.stars[n] ?? 0
+      return count > 0 ? [{ label: LEVEL_LABEL[l.key], count }] : []
+    })
+    return {
+      key: String(n),
+      label: `${n} sao`,
+      count: members.reduce((sum, m) => sum + m.count, 0),
+      color: n === 0 ? 'var(--viz-none)' : `var(--viz-star-${n})`,
+      members,
+    }
+  })
+}
+
+/**
+ * Bộ lọc màn "Cấp độ & sao" ra đúng số người của một mức sao. Màn đó coi Tập sự là 0 sao, nên "0 sao"
+ * chỉ lọc đúng khi kèm được một cấp; nhiều cấp cùng có người 0 sao thì trả null (không gắn link).
+ */
+export function starBoardSearch(
+  levels: CareerLevels,
+  star: number
+): { level?: OverviewLevelKey; star: number } | null {
+  const holders = levels.filter((l) => (l.stars[star] ?? 0) > 0)
+  if (holders.length === 1) return { level: holders[0]!.key, star }
+  return star > 0 && holders.length > 1 ? { star } : null
+}
+
 /** Số người đã qua Tập sự (cấp đầu), số người có ít nhất 1 sao và tổng số sao họ đang giữ. */
-export function careerHeadline(levels: OverviewSummary['career']['levels']) {
+export function careerHeadline(levels: CareerLevels) {
   let withStars = 0
   let totalStars = 0
   for (const { stars } of levels) {

@@ -8,6 +8,7 @@ import {
   formatRate,
   formatShare,
   genderParts,
+  levelParts,
   matchPreset,
   niceAxis,
   niceAxisPair,
@@ -16,6 +17,8 @@ import {
   periodNewHireRate,
   presetPeriod,
   roleParts,
+  starBoardSearch,
+  starParts,
   topWithOther,
   trendLabelSides,
   trendPoints,
@@ -136,6 +139,47 @@ describe('gom nhóm cơ cấu', () => {
         { key: 'tuong', count: 1, stars: [0, 0, 0, 0, 0, 0, 1] },
       ])
     ).toEqual({ aboveEntry: 5, withStars: 4, totalStars: 10 })
+  })
+
+  describe('biểu đồ tròn cấp độ & sao', () => {
+    const levels = [
+      { key: 'tap_su' as const, count: 190, stars: [] },
+      { key: 'biet_viec' as const, count: 74, stars: [56, 1, 16, 1, 0, 0, 0] },
+      { key: 'duoc_viec' as const, count: 0, stars: [0, 0, 0, 0, 0, 0, 0] },
+    ]
+    const twoLevels = [levels[0]!, levels[1]!, { ...levels[2]!, count: 5, stars: [2, 0, 3] }]
+
+    it('cấp độ: giữ cả cấp chưa có ai, màu theo bậc', () => {
+      expect(levelParts(levels).map((p) => [p.label, p.count, p.color])).toEqual([
+        ['Cấp 1 · Tập sự', 190, 'var(--viz-level-1)'],
+        ['Cấp 2 · Biết việc', 74, 'var(--viz-level-2)'],
+        ['Cấp 3 · Được việc', 0, 'var(--viz-level-3)'],
+      ])
+    })
+
+    it('số sao: đủ 0–6 sao, không tính Tập sự, tổng bằng số người ở các cấp có sao', () => {
+      const parts = starParts(levels)
+      expect(parts.map((p) => p.count)).toEqual([56, 1, 16, 1, 0, 0, 0])
+      expect(parts[0]).toMatchObject({ label: '0 sao', color: 'var(--viz-none)' })
+      expect(parts[2]).toMatchObject({ label: '2 sao', color: 'var(--viz-star-2)' })
+    })
+
+    it('số sao: gộp nhiều cấp và nhớ mỗi cấp góp bao nhiêu', () => {
+      expect(starParts(twoLevels)[2]).toMatchObject({
+        count: 19,
+        members: [
+          { label: 'Biết việc', count: 16 },
+          { label: 'Được việc', count: 3 },
+        ],
+      })
+    })
+
+    it('link mở đúng số người: 0 sao phải kèm cấp vì màn danh sách coi Tập sự là 0 sao', () => {
+      expect(starBoardSearch(levels, 0)).toEqual({ level: 'biet_viec', star: 0 })
+      expect(starBoardSearch(twoLevels, 0)).toBeNull()
+      expect(starBoardSearch(twoLevels, 2)).toEqual({ star: 2 })
+      expect(starBoardSearch(levels, 6)).toBeNull()
+    })
   })
 
   it('topWithOther gộp đuôi, giữ "Chưa có team" ở cuối; ít dòng thì không gộp', () => {

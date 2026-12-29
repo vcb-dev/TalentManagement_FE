@@ -187,6 +187,18 @@ body {
   /* "Bỏ trống" (xám nhạt) và "(đã xoá / ngoài thang)" (xám đậm hơn) phải phân biệt được khi đứng cạnh nhau. */
   --viz-none: #cbd5e1;
   --viz-removed: #8a97ab;
+  /* Thang có thứ tự, một màu nhạt → đậm (nền tối thì đậm → sáng): cấp độ 1–5 và 1–6 sao. */
+  --viz-level-1: #5fc49b;
+  --viz-level-2: #2a9a70;
+  --viz-level-3: #0a7550;
+  --viz-level-4: #00543a;
+  --viz-level-5: #003624;
+  --viz-star-1: #e0a93f;
+  --viz-star-2: #c78d22;
+  --viz-star-3: #a97312;
+  --viz-star-4: #8b5b09;
+  --viz-star-5: #6c4504;
+  --viz-star-6: #4d3002;
 }
 
 .dark {
@@ -223,6 +235,17 @@ body {
   --viz-cat-8: #e66767;
   --viz-none: #334155;
   --viz-removed: #7b8799;
+  --viz-level-1: #0f6a4b;
+  --viz-level-2: #1f8a64;
+  --viz-level-3: #3fae84;
+  --viz-level-4: #74cfa8;
+  --viz-level-5: #b0ecd0;
+  --viz-star-1: #7a5010;
+  --viz-star-2: #946415;
+  --viz-star-3: #b07a1f;
+  --viz-star-4: #cb9335;
+  --viz-star-5: #e2ae55;
+  --viz-star-6: #f3cb85;
 }
 
 /* Trang Hoạt động (motion-reduce: tắt ở component): ảnh đầu trang lắng xuống, các viên ngọc lần lượt gắn lên chỉ vàng. */

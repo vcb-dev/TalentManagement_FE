@@ -40,13 +40,6 @@ export function AppShell({ children, title }: AppShellProps) {
   const brandHomeTo = user ? defaultEntryPathFromSession(user) : '/dashboard'
   const brandHomeSearch = brandHomeTo === '/hr-admin' ? { page: 1, pageSize: 15 } : undefined
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const cskhSearch = useRouterState({
-    select: (s) => s.location.search as { tab?: string },
-  })
-  const cskhTab = pathname.startsWith('/cskh-quality') ? (cskhSearch.tab ?? null) : null
-  /** CSKH Audit — full width + khóa scroll ngoài; các tab khác scroll/fit theo nội dung. */
-  const cskhAuditLayout = pathname.startsWith('/cskh-quality') && cskhTab === 'audit'
-  const wideMain = pathname.startsWith('/cskh-quality') && cskhTab !== 'config'
   const profileFitScreen =
     pathname === '/profile' ||
     /^\/hr-admin\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i.test(pathname)
@@ -181,22 +174,14 @@ export function AppShell({ children, title }: AppShellProps) {
         <main
           className={cn(
             'min-h-0 min-w-0 flex-1 overflow-x-hidden overscroll-y-contain',
-            wideMain
-              ? cskhAuditLayout
-                ? 'h-full overflow-y-hidden p-3 sm:p-4'
-                : 'h-full min-h-0 overflow-hidden p-2 sm:p-3'
-              : profileFitScreen
-                ? 'h-full overflow-hidden'
-                : 'overflow-y-auto p-6'
+            profileFitScreen ? 'h-full overflow-hidden' : 'overflow-y-auto p-6'
           )}
         >
           <div
             key={pathname}
             className={cn(
               'mx-auto w-full animate-page-entrance',
-              wideMain || profileFitScreen
-                ? 'flex h-full min-h-0 max-w-none flex-col'
-                : 'max-w-full'
+              profileFitScreen ? 'flex h-full min-h-0 max-w-none flex-col' : 'max-w-full'
             )}
           >
             {children}

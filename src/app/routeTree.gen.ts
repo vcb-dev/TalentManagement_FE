@@ -25,7 +25,6 @@ import { Route as ProtectedLearningClassesRouteImport } from './routes/_protecte
 import { Route as ProtectedKpiOkrComplianceRouteImport } from './routes/_protected/kpi-okr-compliance'
 import { Route as ProtectedKpiOkrRouteImport } from './routes/_protected/kpi-okr'
 import { Route as ProtectedDashboardRouteImport } from './routes/_protected/dashboard'
-import { Route as ProtectedCskhQualityRouteImport } from './routes/_protected/cskh-quality'
 import { Route as ProtectedCoursesRouteImport } from './routes/_protected/courses'
 import { Route as ProtectedChecklistsRouteImport } from './routes/_protected/checklists'
 import { Route as ProtectedActivitiesRouteImport } from './routes/_protected/activities'
@@ -157,11 +156,6 @@ const ProtectedKpiOkrRoute = ProtectedKpiOkrRouteImport.update({
 const ProtectedDashboardRoute = ProtectedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
-  getParentRoute: () => ProtectedRouteRoute,
-} as any)
-const ProtectedCskhQualityRoute = ProtectedCskhQualityRouteImport.update({
-  id: '/cskh-quality',
-  path: '/cskh-quality',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
 const ProtectedCoursesRoute = ProtectedCoursesRouteImport.update({
@@ -464,7 +458,6 @@ export interface FileRoutesByFullPath {
   '/activities': typeof ProtectedActivitiesRoute
   '/checklists': typeof ProtectedChecklistsRoute
   '/courses': typeof ProtectedCoursesRoute
-  '/cskh-quality': typeof ProtectedCskhQualityRoute
   '/dashboard': typeof ProtectedDashboardRoute
   '/kpi-okr': typeof ProtectedKpiOkrRoute
   '/kpi-okr-compliance': typeof ProtectedKpiOkrComplianceRoute
@@ -532,7 +525,6 @@ export interface FileRoutesByTo {
   '/activities': typeof ProtectedActivitiesRoute
   '/checklists': typeof ProtectedChecklistsRoute
   '/courses': typeof ProtectedCoursesRoute
-  '/cskh-quality': typeof ProtectedCskhQualityRoute
   '/dashboard': typeof ProtectedDashboardRoute
   '/kpi-okr': typeof ProtectedKpiOkrRoute
   '/kpi-okr-compliance': typeof ProtectedKpiOkrComplianceRoute
@@ -603,7 +595,6 @@ export interface FileRoutesById {
   '/_protected/activities': typeof ProtectedActivitiesRoute
   '/_protected/checklists': typeof ProtectedChecklistsRoute
   '/_protected/courses': typeof ProtectedCoursesRoute
-  '/_protected/cskh-quality': typeof ProtectedCskhQualityRoute
   '/_protected/dashboard': typeof ProtectedDashboardRoute
   '/_protected/kpi-okr': typeof ProtectedKpiOkrRoute
   '/_protected/kpi-okr-compliance': typeof ProtectedKpiOkrComplianceRoute
@@ -673,7 +664,6 @@ export interface FileRouteTypes {
     | '/activities'
     | '/checklists'
     | '/courses'
-    | '/cskh-quality'
     | '/dashboard'
     | '/kpi-okr'
     | '/kpi-okr-compliance'
@@ -741,7 +731,6 @@ export interface FileRouteTypes {
     | '/activities'
     | '/checklists'
     | '/courses'
-    | '/cskh-quality'
     | '/dashboard'
     | '/kpi-okr'
     | '/kpi-okr-compliance'
@@ -811,7 +800,6 @@ export interface FileRouteTypes {
     | '/_protected/activities'
     | '/_protected/checklists'
     | '/_protected/courses'
-    | '/_protected/cskh-quality'
     | '/_protected/dashboard'
     | '/_protected/kpi-okr'
     | '/_protected/kpi-okr-compliance'
@@ -992,13 +980,6 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof ProtectedDashboardRouteImport
-      parentRoute: typeof ProtectedRouteRoute
-    }
-    '/_protected/cskh-quality': {
-      id: '/_protected/cskh-quality'
-      path: '/cskh-quality'
-      fullPath: '/cskh-quality'
-      preLoaderRoute: typeof ProtectedCskhQualityRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
     '/_protected/courses': {
@@ -1392,7 +1373,6 @@ interface ProtectedRouteRouteChildren {
   ProtectedActivitiesRoute: typeof ProtectedActivitiesRoute
   ProtectedChecklistsRoute: typeof ProtectedChecklistsRoute
   ProtectedCoursesRoute: typeof ProtectedCoursesRoute
-  ProtectedCskhQualityRoute: typeof ProtectedCskhQualityRoute
   ProtectedDashboardRoute: typeof ProtectedDashboardRoute
   ProtectedKpiOkrRoute: typeof ProtectedKpiOkrRoute
   ProtectedKpiOkrComplianceRoute: typeof ProtectedKpiOkrComplianceRoute
@@ -1455,7 +1435,6 @@ const ProtectedRouteRouteChildren: ProtectedRouteRouteChildren = {
   ProtectedActivitiesRoute: ProtectedActivitiesRoute,
   ProtectedChecklistsRoute: ProtectedChecklistsRoute,
   ProtectedCoursesRoute: ProtectedCoursesRoute,
-  ProtectedCskhQualityRoute: ProtectedCskhQualityRoute,
   ProtectedDashboardRoute: ProtectedDashboardRoute,
   ProtectedKpiOkrRoute: ProtectedKpiOkrRoute,
   ProtectedKpiOkrComplianceRoute: ProtectedKpiOkrComplianceRoute,

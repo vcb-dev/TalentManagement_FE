@@ -1,5 +1,4 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { useRouterState } from '@tanstack/react-router'
 import {
   Bot,
   Download,
@@ -347,8 +346,6 @@ export function AssistantWidget() {
   const [aiLinkUrl, setAiLinkUrl] = useState('')
   const [aiLinkLabel, setAiLinkLabel] = useState('')
   const [aiLinkError, setAiLinkError] = useState<string | null>(null)
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const isCskhPage = pathname.startsWith('/cskh-quality')
 
   const [messages, setMessages] = useState<AssistantChatMessage[]>([
     {
@@ -452,15 +449,14 @@ export function AssistantWidget() {
         <button
           type="button"
           className={cn(
-            'fixed z-50 flex flex-col items-center',
-            isCskhPage ? 'bottom-3 right-3' : 'bottom-4 right-4',
+            'fixed bottom-4 right-4 z-50 flex flex-col items-center',
             'animate-assistant-fab-float transition-transform hover:scale-[1.03] active:scale-[0.98]',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
           )}
           aria-label="Mở trợ lý AI HRM"
           onClick={() => setOpen(true)}
         >
-          <AssistantRobotMascot compact={isCskhPage} />
+          <AssistantRobotMascot />
         </button>
       )}
 
@@ -470,9 +466,7 @@ export function AssistantWidget() {
             'fixed z-50 flex flex-col overflow-hidden border border-border bg-background shadow-2xl',
             expanded
               ? 'inset-4 rounded-xl sm:inset-6'
-              : isCskhPage
-                ? 'bottom-3 right-3 h-[min(460px,calc(100vh-1.25rem))] w-[min(340px,calc(100vw-1rem))] rounded-2xl'
-                : 'bottom-6 right-6 h-[min(720px,calc(100vh-3rem))] w-[min(760px,calc(100vw-1.5rem))] rounded-2xl',
+              : 'bottom-6 right-6 h-[min(720px,calc(100vh-3rem))] w-[min(760px,calc(100vw-1.5rem))] rounded-2xl',
             'animate-assistant-panel-in'
           )}
         >
