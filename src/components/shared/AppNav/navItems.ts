@@ -14,10 +14,8 @@ import {
   ClipboardList,
   DoorOpen,
   GraduationCap,
-  Headphones,
   History,
   Home,
-  LayoutDashboard,
   KeyRound,
   LayoutGrid,
   LineChart,
@@ -31,36 +29,8 @@ import {
   Users,
   Building2,
   Award,
-  MessageSquare,
-  UserCheck,
-  Megaphone,
-  ShoppingBag,
-  Coins,
-  FileText,
   FolderOpen,
-  Settings,
 } from 'lucide-react'
-import { createElement } from 'react'
-
-const Facebook = ((props: React.ComponentProps<'svg'>) =>
-  createElement(
-    'svg',
-    {
-      xmlns: 'http://www.w3.org/2000/svg',
-      width: '24',
-      height: '24',
-      viewBox: '0 0 24 24',
-      fill: 'none',
-      stroke: 'currentColor',
-      strokeWidth: '2',
-      strokeLinecap: 'round',
-      strokeLinejoin: 'round',
-      ...props,
-    },
-    createElement('path', {
-      d: 'M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z',
-    })
-  )) as unknown as LucideIcon
 
 export type NavMatchMode = 'exact' | 'prefix' | 'custom'
 
@@ -314,113 +284,6 @@ const BOD_ITEMS: AppNavItem[] = [
     permissionId: 'admin.permissions.assign',
   },
 ]
-
-/** CSKH Quality — Audit + Cấu hình (`/cskh-quality?tab=…`). */
-export const CSKH_QUALITY_ITEM: AppNavItem = {
-  to: '/cskh-quality',
-  label: 'Chất lượng CSKH',
-  icon: Headphones,
-  match: 'prefix',
-  permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-  children: [
-    {
-      to: '/cskh-quality',
-      label: 'Tổng quan',
-      icon: LayoutDashboard,
-      match: 'prefix',
-      search: { tab: 'overview' },
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Chất lượng CSKH',
-      icon: MessageSquare,
-      match: 'prefix',
-      search: { tab: 'audit' },
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'AI Insight',
-      icon: Sparkles,
-      match: 'prefix',
-      isDevelopment: true,
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Hội thoại',
-      icon: ShieldCheck,
-      match: 'prefix',
-      search: { tab: 'chat' },
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Nhân viên',
-      icon: Users,
-      match: 'prefix',
-      isDevelopment: true,
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Khách hàng',
-      icon: UserCheck,
-      match: 'prefix',
-      isDevelopment: true,
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Page (Facebook)',
-      icon: Facebook,
-      match: 'prefix',
-      search: { tab: 'fb-page' },
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Quảng cáo',
-      icon: Megaphone,
-      match: 'prefix',
-      isDevelopment: true,
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Sản phẩm',
-      icon: ShoppingBag,
-      match: 'prefix',
-      search: { tab: 'products' },
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Doanh thu Chat',
-      icon: Coins,
-      match: 'prefix',
-      isDevelopment: true,
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Báo cáo',
-      icon: FileText,
-      match: 'prefix',
-      isDevelopment: true,
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-    {
-      to: '/cskh-quality',
-      label: 'Cài đặt Kênh',
-      icon: Settings,
-      match: 'prefix',
-      search: { tab: 'config' },
-      permissionIdsAny: ['manager.approvals', 'hr.employees.view', 'bod.dashboard.view'],
-    },
-  ],
-}
 
 const MANAGER_OPS_ITEMS: AppNavItem[] = [
   {
@@ -709,7 +572,6 @@ export function groupedSidebarNavItems(
         ),
         ...find(MANAGER_OPS_ITEMS, '/permissions'),
         ...find(BOD_ITEMS, '/permissions'),
-        // CSKH_QUALITY_ITEM,
       ]),
     },
     {
@@ -751,7 +613,6 @@ export function mergeCompactHeaderNavItems(
   push(MANAGER_KPI_ITEMS)
   push(MANAGER_OPS_ITEMS)
   push(TEACHER_HEADER_ITEMS)
-  // push([CSKH_QUALITY_ITEM])
   return out
 }
 
@@ -779,7 +640,6 @@ const SEARCH_VARIANT_KEYS: Map<string, Set<string>> = (() => {
     ...HR_ITEMS,
     ...SETTINGS_ITEMS,
     ...BOD_ITEMS,
-    CSKH_QUALITY_ITEM,
     ...MANAGER_OPS_ITEMS,
     ...TEACHER_CLASS_ITEMS,
     ...TEACHER_HEADER_ITEMS,
