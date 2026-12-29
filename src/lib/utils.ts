@@ -34,9 +34,7 @@ export function safeParse<T>(
   return result.data
 }
 
-const OFFICE_FILE_EXT_RE = /\.(docx?|xlsx?|pptx?)$/i
-
-/** Relative `/uploads/...` paths → full API URL for browser / Office Online viewer. */
+/** Đường dẫn kiểu cũ `/uploads/...` → URL đầy đủ của BE; link khác giữ nguyên. */
 export function resolveFileUrl(url: string | null | undefined): string {
   if (!url) return ''
   const cleanUrl = url.trim()
@@ -45,16 +43,11 @@ export function resolveFileUrl(url: string | null | undefined): string {
   return apiBase ? `${apiBase}${cleanUrl}` : cleanUrl
 }
 
-export function isOfficeDocumentUrl(url: string, fileName?: string): boolean {
-  const probe = (fileName?.trim() || url).toLowerCase()
-  return OFFICE_FILE_EXT_RE.test(probe)
-}
-
-export function getFileViewerUrl(url: string | null | undefined): string {
-  const cleanUrl = resolveFileUrl(url)
-  if (!cleanUrl) return ''
-  if (isOfficeDocumentUrl(cleanUrl)) {
-    return `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(cleanUrl)}`
-  }
-  return cleanUrl
+/**
+ * File Word (.docx) nằm trong kho của hệ thống → web tự đọc và hiện được, không cần tải về.
+ * Nhận cả link Supabase cũ (`/storage/v1/object/public/…`) còn trong dữ liệu chưa đổi sang kho mới.
+ */
+export function isStoredDocxUrl(url: string | null | undefined): boolean {
+  const path = resolveFileUrl(url).split(/[?#]/)[0] ?? ''
+  return /\/(storage\/(files|v1\/object\/public)|uploads)\/.+\.docx$/i.test(path)
 }

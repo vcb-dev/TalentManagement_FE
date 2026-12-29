@@ -3,7 +3,8 @@ import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { cn, getFileViewerUrl } from '@/lib/utils'
+import { SubmittedFileLink } from '@/components/shared/SubmittedFileLink'
+import { cn } from '@/lib/utils'
 import { useSubmission } from '@/features/exam/hooks'
 import { ESSAY_CRITERIA } from '@/features/exam-papers/criteria'
 import {
@@ -247,14 +248,13 @@ export function MemberSubmissionResultScreen({ submissionId }: MemberSubmissionR
                     </p>
                   </div>
                   {answersObj.fileUrl && (
-                    <a
-                      href={getFileViewerUrl(answersObj.fileUrl)}
-                      target="_blank"
-                      rel="noreferrer"
+                    <SubmittedFileLink
+                      url={answersObj.fileUrl}
+                      fileName={answersObj.fileName}
                       className="h-9 rounded-xl px-4 flex items-center bg-primary text-white text-xs font-black uppercase tracking-widest shadow-sm hover:bg-primary/95 transition-all"
                     >
                       Tải về / Xem tệp
-                    </a>
+                    </SubmittedFileLink>
                   )}
                 </div>
               ) : displayEntries.length === 0 ? (
