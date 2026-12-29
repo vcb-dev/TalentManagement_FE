@@ -1749,6 +1749,12 @@ function TeamMembersPanel({
     onError: (e) => toast.error(readApiErrorMessage(e)),
   })
 
+  /** Chỉ hiện người đang làm việc; người đã nghỉ vẫn giữ nhóm trên hồ sơ nhưng không nằm ở đây. */
+  const workingMembers = useMemo(
+    () => members.filter((m) => memberRowStatus(m) === 'ACTIVE'),
+    [members]
+  )
+
   const filteredMembers = useMemo(() => {
     const q = deferredTableFilter.trim().toLowerCase()
     /** Sắp theo STT trong team (tăng dần), người chưa có STT xuống cuối. */
@@ -1756,7 +1762,7 @@ function TeamMembersPanel({
       const n = Number(m.teamOrderNumber)
       return Number.isInteger(n) && n > 0 ? n : Number.MAX_SAFE_INTEGER
     }
-    const sorted = [...members].sort((a, b) => orderValue(a) - orderValue(b))
+    const sorted = [...workingMembers].sort((a, b) => orderValue(a) - orderValue(b))
     if (!q) return sorted
     return sorted.filter((m) => {
       const name = (m.displayName ?? '').toLowerCase()
@@ -1776,11 +1782,11 @@ function TeamMembersPanel({
         projects.some((projectName) => projectName.includes(q))
       )
     })
-  }, [members, deferredTableFilter])
+  }, [workingMembers, deferredTableFilter])
 
   const hasAnyActiveProjects = useMemo(
-    () => members.some((member) => (member.activeProjects?.length ?? 0) > 0),
-    [members]
+    () => workingMembers.some((member) => (member.activeProjects?.length ?? 0) > 0),
+    [workingMembers]
   )
 
   const existingMemberIds = useMemo(() => new Set(members.map((m) => m.userId)), [members])
@@ -1798,6 +1804,7 @@ function TeamMembersPanel({
         <DialogDescription asChild>
           <div className="text-left">
             <span className="mt-2 block text-xs text-muted-foreground">
+              Chỉ hiển thị người đang làm việc.{' '}
               {canManage
                 ? 'Quản lý thành viên trực tiếp trong nhóm: bấm "Thêm thành viên" để gán nhân sự, hoặc gỡ khỏi nhóm qua nút trong cột "Hành động".'
                 : 'Chỉ xem danh sách thành viên. Để thêm / xoá thành viên cần quyền hr.org.manage.'}
@@ -1850,9 +1857,9 @@ function TeamMembersPanel({
               <Skeleton className="h-11 w-full rounded-lg" />
               <Skeleton className="h-11 w-full rounded-lg" />
             </div>
-          ) : members.length === 0 ? (
+          ) : workingMembers.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
-              <p className="text-sm text-muted-foreground">Chưa có thành viên trong nhóm.</p>
+              <p className="text-sm text-muted-foreground">Nhóm chưa có ai đang làm việc.</p>
               {canManage ? (
                 <Button
                   type="button"
@@ -1862,7 +1869,7 @@ function TeamMembersPanel({
                   onClick={() => setAddOpen(true)}
                 >
                   <UserPlus className="mr-2 h-4 w-4" />
-                  Thêm thành viên đầu tiên
+                  Thêm thành viên
                 </Button>
               ) : null}
             </div>
