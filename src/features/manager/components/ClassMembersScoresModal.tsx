@@ -28,7 +28,8 @@ import {
   FileText,
   Download,
 } from 'lucide-react'
-import { cn, getFileViewerUrl, isOfficeDocumentUrl, resolveFileUrl } from '@/lib/utils'
+import { SubmittedFileLink } from '@/components/shared/SubmittedFileLink'
+import { cn, isStoredDocxUrl, resolveFileUrl } from '@/lib/utils'
 
 type ExamSubmission = z.infer<typeof examSubmissionApiSchema>
 
@@ -259,8 +260,7 @@ function SubmissionWorkPanel({ submission }: SubmissionWorkPanelProps) {
 
   const fileName = answersObj.fileName || 'File bài thi'
   const fileUrl = resolveFileUrl(answersObj.fileUrl)
-  const viewerUrl = getFileViewerUrl(answersObj.fileUrl)
-  const isOfficeDoc = isOfficeDocumentUrl(fileUrl, fileName)
+  const isDocx = isStoredDocxUrl(fileUrl)
 
   const openGradePage = () => {
     void navigate({ to: '/exam/$examId/grade', params: { examId: submission.id } })
@@ -293,23 +293,22 @@ function SubmissionWorkPanel({ submission }: SubmissionWorkPanelProps) {
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-slate-800">{fileName}</p>
               <p className="text-xs text-slate-400">
-                {isOfficeDoc
-                  ? 'File Word/Office — xem trực tuyến hoặc tải về'
+                {isDocx
+                  ? 'File Word — xem ngay trên web hoặc tải về'
                   : 'Học viên đã nộp file đính kèm'}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <a
-              href={viewerUrl}
-              target="_blank"
-              rel="noreferrer"
+            <SubmittedFileLink
+              url={fileUrl}
+              fileName={fileName}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-white hover:bg-primary/95"
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              {isOfficeDoc ? 'Xem online' : 'Xem file'}
-            </a>
+              Xem file
+            </SubmittedFileLink>
             <a
               href={fileUrl}
               target="_blank"
@@ -321,13 +320,6 @@ function SubmissionWorkPanel({ submission }: SubmissionWorkPanelProps) {
               Tải về
             </a>
           </div>
-
-          {isOfficeDoc && (
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              Xem online dùng Microsoft Office Viewer (cần file public). Nếu không mở được, dùng{' '}
-              <span className="font-semibold text-slate-500">Tải về</span> để mở bằng Word trên máy.
-            </p>
-          )}
         </div>
       ) : answeredEntries.length === 0 ? (
         <p className="text-sm italic text-slate-400">Chưa có câu trả lời được ghi nhận.</p>

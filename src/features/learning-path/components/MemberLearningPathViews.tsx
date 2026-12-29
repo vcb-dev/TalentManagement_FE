@@ -27,7 +27,8 @@ import type { MeEnrolledClass, MeEnrolledClassSchedule } from '@/features/learni
 import { SessionEvaluationModal } from '@/features/teacher/components/SessionEvaluationModal'
 import { resolveSubmissionDeadline } from '@/features/teacher/submissionDeadline'
 import { apiClient, getApiErrorMessage } from '@/lib/axios'
-import { cn, getFileViewerUrl } from '@/lib/utils'
+import { SubmittedFileLink } from '@/components/shared/SubmittedFileLink'
+import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth.store'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -898,14 +899,13 @@ export function MemberClassesPanel() {
                                     File: {task.submission.fileName}
                                   </span>
                                   {task.submission.fileRef && (
-                                    <a
-                                      href={getFileViewerUrl(task.submission.fileRef)}
-                                      target="_blank"
-                                      rel="noreferrer"
+                                    <SubmittedFileLink
+                                      url={task.submission.fileRef}
+                                      fileName={task.submission.fileName}
                                       className="shrink-0 text-primary hover:underline font-bold text-xs"
                                     >
                                       Xem bài
-                                    </a>
+                                    </SubmittedFileLink>
                                   )}
                                 </div>
                                 {task.submission.managerComment && (
