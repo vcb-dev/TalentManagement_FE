@@ -71,7 +71,8 @@ ${documentContentCss(`.${PAGE_CLASS} .ProseMirror`)}
   background: #fff; padding: 0 8px; font: 500 11px/16px system-ui, sans-serif; color: #64748b;
 }
 .${PAGE_CLASS} .ProseMirror .hr-page-break.ProseMirror-selectednode { border-top-color: #006c49; }
-.${PAGE_CLASS} .ProseMirror table[data-borderless] td, .${PAGE_CLASS} .ProseMirror table[data-borderless] th {
+/* Kẻ đứt chỗ bảng không viền để biết mà sửa — chỉ khi đang soạn. */
+.${PAGE_CLASS} .ProseMirror[contenteditable='true'] table[data-borderless] :is(td, th) {
   outline: 1px dashed #cbd5e1; outline-offset: -1px;
 }
 .${PAGE_CLASS} .ProseMirror .selectedCell::after {

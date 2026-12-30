@@ -5,6 +5,7 @@ import {
   FilePen,
   Info,
   Loader2,
+  Pencil,
   Printer,
   Save,
   TriangleAlert,
@@ -22,7 +23,7 @@ import { hrDocumentApi } from '../api'
 import { formatDateVi, safeDownloadName } from '../documentUtils'
 import type { DocumentTemplate } from '../editor/documentTemplates'
 import { docxBlobFromContent } from '../editor/exportDocx'
-import { docxToEditorHtml } from '../editor/importDocx'
+import { wordToEditorHtml } from '../editor/importWord'
 import { printDocument } from '../editor/printDocument'
 import { WordEditorView, useDocumentEditor } from '../editor/WordEditor'
 import { downloadStoredFile, fetchStoredFileBytes, saveBlob } from '../fileActions'
@@ -33,9 +34,9 @@ import { HR_DIALOG_CLASS } from './UploadDocumentDialog'
 export type EditorSession =
   | { kind: 'new'; categoryId: string; template: DocumentTemplate }
   /** Văn bản soạn thảo đã lưu. */
-  | { kind: 'open'; doc: HrDocument }
-  /** File .docx → mở bằng trình soạn thảo; lưu xong tài liệu thành văn bản soạn thảo, giữ file gốc. */
-  | { kind: 'convert'; doc: HrDocument }
+  | { kind: 'open'; doc: HrDocument; mode: 'view' | 'edit' }
+  /** File Word → mở bằng trình soạn thảo; lưu xong tài liệu thành văn bản soạn thảo, giữ file gốc. */
+  | { kind: 'convert'; doc: HrDocument; mode: 'view' | 'edit' }
 
 type Loaded = {
   html: string
@@ -49,6 +50,12 @@ type Loaded = {
 
 const headerButton =
   'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+
+function downloadOriginal(owner: HrDocumentOwner, doc: HrDocument) {
+  void downloadStoredFile(owner, doc).catch((err: unknown) =>
+    toast.error(getApiErrorMessage(err) || 'Không tải được file gốc')
+  )
+}
 
 export function DocumentEditorDialog({
   owner,
@@ -65,6 +72,10 @@ export function DocumentEditorDialog({
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Xem trước, bấm "Chỉnh sửa" mới bật trình soạn thảo ngay trên trang đang xem.
+  const [editing, setEditing] = useState(
+    canManage && (session.kind === 'new' || session.mode === 'edit')
+  )
   // `owner` thường là object tạo mới mỗi lần render — chỉ nạp lại khi đổi phiên soạn thảo.
   const ownerRef = useRef(owner)
   useEffect(() => {
@@ -97,7 +108,7 @@ export function DocumentEditorDialog({
       }
       if (session.kind === 'open') return { ...base, html: detail.contentHtml ?? '<p></p>' }
       const bytes = await fetchStoredFileBytes(owner, session.doc)
-      return { ...base, html: await docxToEditorHtml(bytes) }
+      return { ...base, html: await wordToEditorHtml(bytes) }
     }
     load()
       .then((value) => {
@@ -120,8 +131,8 @@ export function DocumentEditorDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        // Khi đã nạp xong, EditorBody tự xử lý đóng (hỏi nếu chưa lưu).
-        if (!open && !loaded) onClose()
+        // Đang soạn thảo thì EditorBody tự xử lý đóng (hỏi nếu chưa lưu).
+        if (!open && !(loaded && editing)) onClose()
       }}
     >
       <DialogContent
@@ -131,7 +142,7 @@ export function DocumentEditorDialog({
         )}
         // Esc không đóng trình soạn thảo (tránh mất bài đang viết); chỉ đóng popup con.
         onEscapeKeyDown={(e) => {
-          if (loaded) e.preventDefault()
+          if (loaded && editing) e.preventDefault()
         }}
       >
         <DialogTitle className="sr-only">
@@ -140,11 +151,15 @@ export function DocumentEditorDialog({
         <DialogDescription className="sr-only">Trình soạn thảo văn bản khổ A4</DialogDescription>
         {loaded ? (
           <EditorBody
+            // Kéo giãn cột bảng chỉ bật được lúc tạo trình soạn thảo → dựng lại khi từ xem sang sửa.
+            key={editing ? 'edit' : 'view'}
             owner={owner}
             session={session}
             loaded={loaded}
             categories={categories}
             canManage={canManage}
+            editing={editing}
+            onEdit={() => setEditing(true)}
             onClose={onClose}
           />
         ) : (
@@ -153,9 +168,20 @@ export function DocumentEditorDialog({
               <>
                 <TriangleAlert className="size-8 text-amber-500" aria-hidden />
                 <p className="max-w-md text-sm text-slate-700 dark:text-slate-200">{loadError}</p>
-                <button type="button" className={headerButton} onClick={onClose}>
-                  Đóng
-                </button>
+                <div className="flex gap-2">
+                  {session.kind === 'convert' ? (
+                    <button
+                      type="button"
+                      className={headerButton}
+                      onClick={() => downloadOriginal(owner, session.doc)}
+                    >
+                      <Download className="size-4" /> Tải về
+                    </button>
+                  ) : null}
+                  <button type="button" className={headerButton} onClick={onClose}>
+                    Đóng
+                  </button>
+                </div>
               </>
             ) : (
               <>
@@ -178,6 +204,8 @@ function EditorBody({
   loaded,
   categories,
   canManage,
+  editing,
+  onEdit,
   onClose,
 }: {
   owner: HrDocumentOwner
@@ -185,6 +213,9 @@ function EditorBody({
   loaded: Loaded
   categories: HrDocumentCategoryWithDocs[]
   canManage: boolean
+  /** `false` = chỉ xem. */
+  editing: boolean
+  onEdit: () => void
   onClose: () => void
 }) {
   const save = useSaveHrDocument(owner)
@@ -195,7 +226,7 @@ function EditorBody({
   const [expiresOn, setExpiresOn] = useState(loaded.expiresOn)
   const [note, setNote] = useState(loaded.note)
   // Mở file Word để sửa = có thay đổi chưa lưu ngay từ đầu.
-  const [dirty, setDirty] = useState(session.kind === 'convert')
+  const [dirty, setDirty] = useState(editing && session.kind === 'convert')
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const [showInfo, setShowInfo] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
@@ -203,7 +234,7 @@ function EditorBody({
   const markDirty = useCallback(() => setDirty(true), [])
   const editor = useDocumentEditor({
     content: loaded.html,
-    editable: canManage,
+    editable: editing,
     onDirty: markDirty,
   })
 
@@ -211,12 +242,12 @@ function EditorBody({
   const fileTitle = title.trim() || 'Văn bản chưa đặt tên'
 
   const requestClose = () => {
-    if (dirty && canManage) setConfirmClose(true)
+    if (dirty) setConfirmClose(true)
     else onClose()
   }
 
   const doSave = async () => {
-    if (!editor || !canManage || save.isPending) return
+    if (!editor || !editing || save.isPending) return
     if (!title.trim()) {
       toast.error('Nhập tên tài liệu trước khi lưu')
       return
@@ -269,13 +300,13 @@ function EditorBody({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   useEffect(() => {
-    if (!dirty || !canManage) return
+    if (!dirty) return
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault()
     }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [dirty, canManage])
+  }, [dirty])
 
   const exportDocx = async () => {
     if (!editor) return
@@ -298,7 +329,7 @@ function EditorBody({
   }
 
   // Người chỉ xem không cần trạng thái lưu.
-  const status = !canManage
+  const status = !editing
     ? ''
     : save.isPending
       ? 'Đang lưu…'
@@ -316,7 +347,7 @@ function EditorBody({
         <button
           type="button"
           onClick={requestClose}
-          aria-label="Đóng trình soạn thảo"
+          aria-label={editing ? 'Đóng trình soạn thảo' : 'Đóng'}
           title="Đóng"
           className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
         >
@@ -329,7 +360,7 @@ function EditorBody({
           <FilePen className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          {canManage ? (
+          {editing ? (
             <input
               aria-label="Tên tài liệu"
               value={title}
@@ -367,23 +398,45 @@ function EditorBody({
           >
             <Info className="size-4" /> Thông tin
           </button>
-          <button
-            type="button"
-            className={headerButton}
-            onClick={() => void exportDocx()}
-            disabled={exporting}
-          >
-            {exporting ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Download className="size-4" />
-            )}{' '}
-            Tải Word
-          </button>
+          {!editing && session.kind === 'convert' ? (
+            <button
+              type="button"
+              className={headerButton}
+              onClick={() => downloadOriginal(owner, session.doc)}
+            >
+              <Download className="size-4" /> Tải file gốc
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={headerButton}
+              onClick={() => void exportDocx()}
+              disabled={exporting}
+            >
+              {exporting ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Download className="size-4" />
+              )}{' '}
+              Tải Word
+            </button>
+          )}
           <button type="button" className={headerButton} onClick={print}>
             <Printer className="size-4" /> In / PDF
           </button>
-          {canManage ? (
+          {canManage && !editing ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              className={cn(
+                'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold',
+                BRAND_BTN_SOLID
+              )}
+            >
+              <Pencil className="size-4" /> Chỉnh sửa
+            </button>
+          ) : null}
+          {editing ? (
             <button
               type="button"
               onClick={() => void doSave()}
@@ -405,7 +458,12 @@ function EditorBody({
         </div>
       </header>
 
-      {session.kind === 'convert' && !savedAt ? (
+      {session.kind === 'convert' && !editing ? (
+        <p className="shrink-0 border-b border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+          Bản xem nhanh, cách trình bày có thể hơi khác Word. Cần đúng nguyên bản thì tải file gốc.
+        </p>
+      ) : null}
+      {session.kind === 'convert' && editing && !savedAt ? (
         <p className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100">
           Đã mở “{loaded.originalFileName}” để sửa. Phông chữ, màu chữ, đầu trang / chân trang của
           file gốc có thể không giữ nguyên — kiểm tra lại trước khi lưu. File gốc vẫn được giữ để
@@ -414,7 +472,7 @@ function EditorBody({
       ) : null}
 
       <div className="flex min-h-0 flex-1">
-        <WordEditorView editor={editor} editable={canManage} />
+        <WordEditorView editor={editor} editable={editing} />
         {showInfo ? (
           <aside className="hidden w-80 shrink-0 space-y-4 overflow-y-auto border-l border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:block">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -424,7 +482,7 @@ function EditorBody({
               <Label htmlFor="hr-editor-category">Đầu mục</Label>
               <select
                 id="hr-editor-category"
-                disabled={!canManage}
+                disabled={!editing}
                 value={categoryId}
                 onChange={(e) => {
                   setCategoryId(e.target.value)
@@ -441,7 +499,7 @@ function EditorBody({
             </div>
             <div className="space-y-2">
               <Label>Ngày ký / hiệu lực</Label>
-              {canManage ? (
+              {editing ? (
                 <DatePicker
                   value={issuedOn}
                   clearable
@@ -459,7 +517,7 @@ function EditorBody({
             </div>
             <div className="space-y-2">
               <Label>Ngày hết hạn</Label>
-              {canManage ? (
+              {editing ? (
                 <DatePicker
                   value={expiresOn}
                   clearable
@@ -478,7 +536,7 @@ function EditorBody({
             </div>
             <div className="space-y-2">
               <Label htmlFor="hr-editor-note">Ghi chú</Label>
-              {canManage ? (
+              {editing ? (
                 <Textarea
                   id="hr-editor-note"
                   rows={3}
@@ -504,11 +562,7 @@ function EditorBody({
                 <button
                   type="button"
                   className="text-sm font-medium text-[#006C49] hover:underline dark:text-emerald-400"
-                  onClick={() =>
-                    void downloadStoredFile(owner, session.doc).catch((err: unknown) =>
-                      toast.error(getApiErrorMessage(err) || 'Không tải được file gốc')
-                    )
-                  }
+                  onClick={() => downloadOriginal(owner, session.doc)}
                 >
                   Tải file gốc
                 </button>

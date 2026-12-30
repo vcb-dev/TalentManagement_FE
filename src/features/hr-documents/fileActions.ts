@@ -55,7 +55,7 @@ export async function downloadEditorDocAsDocx(owner: HrDocumentOwner, doc: HrDoc
   saveBlob(blob, safeDownloadName(detail.title, 'docx'))
 }
 
-/** Tải file gốc (.docx) về để chuyển sang soạn thảo. */
+/** Lấy nội dung file gốc (Word, Excel) để xem / chuyển sang soạn thảo ngay trong trang. */
 export async function fetchStoredFileBytes(
   owner: HrDocumentOwner,
   doc: HrDocument

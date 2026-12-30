@@ -52,23 +52,12 @@ export function hrFileKind(doc: Pick<HrDocument, 'kind' | 'mimeType' | 'fileName
   return 'other'
 }
 
-/** File gốc .docx mở được bằng trình soạn thảo (.doc đời cũ thì không). */
-export function canOpenInEditor(
-  doc: Pick<HrDocument, 'hasFile' | 'fileName' | 'mimeType'>
-): boolean {
-  if (!doc.hasFile) return false
-  return (
-    fileExtension(doc.fileName) === 'docx' ||
-    doc.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  )
-}
-
-/** PDF / ảnh xem thẳng trên trình duyệt; Word / Excel thì tải về. */
-export function canPreviewInBrowser(
-  doc: Pick<HrDocument, 'kind' | 'mimeType' | 'fileName'>
+/** Sửa được bằng trình soạn thảo: văn bản soạn trên hệ thống và file Word (.docx, .doc). */
+export function canEditDocument(
+  doc: Pick<HrDocument, 'kind' | 'hasFile' | 'fileName' | 'mimeType'>
 ): boolean {
   const kind = hrFileKind(doc)
-  return kind === 'pdf' || kind === 'image'
+  return kind === 'editor' || (kind === 'word' && doc.hasFile)
 }
 
 export function formatFileSize(bytes: number | null | undefined): string {

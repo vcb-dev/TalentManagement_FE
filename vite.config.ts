@@ -88,6 +88,11 @@ export default defineConfig(({ mode }) => {
               return 'vendor-motion'
             }
 
+            // Bộ đọc file .doc đời cũ — cũng chỉ nạp khi mở file Word.
+            if (/node_modules\/(@file-viewer\/doc|dompurify)\//.test(id)) {
+              return 'vendor-msdoc'
+            }
+
             if (MAMMOTH_MODULES.test(id)) {
               return 'vendor-mammoth'
             }
