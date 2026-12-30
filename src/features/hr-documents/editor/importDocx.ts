@@ -105,7 +105,7 @@ function paragraphMarker(p: MammothElement): string | null {
   return parts.length ? `${P_OPEN}${parts.join(';')}${CLOSE}` : null
 }
 
-function safeFont(font: string): string {
+export function safeFont(font: string): string {
   return font.replace(/[^\p{L}\p{N} _-]/gu, '').trim()
 }
 

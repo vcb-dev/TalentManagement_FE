@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   FileText,
   ImageIcon,
+  Info,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -22,7 +23,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import {
-  canOpenInEditor,
+  canEditDocument,
   expiryStatus,
   formatDateVi,
   formatFileSize,
@@ -105,11 +106,13 @@ export function ExpiryPill({
 }
 
 export type HrDocumentRowActions = {
+  /** Xem nội dung (chỉ đọc). */
   open: (doc: HrDocument) => void
   download: (doc: HrDocument) => void
+  /** Mở bằng trình soạn thảo để sửa nội dung. */
+  edit?: (doc: HrDocument) => void
   editInfo?: (doc: HrDocument) => void
   replaceFile?: (doc: HrDocument) => void
-  editInEditor?: (doc: HrDocument) => void
   remove?: (doc: HrDocument) => void
 }
 
@@ -177,13 +180,24 @@ export function HrDocumentRow({
       <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
-          title={isEditorDoc ? (canManage ? 'Mở để sửa' : 'Xem') : 'Xem'}
-          aria-label={`Mở ${doc.title}`}
+          title="Xem"
+          aria-label={`Xem ${doc.title}`}
           onClick={() => actions.open(doc)}
           className={iconButtonClass}
         >
-          {isEditorDoc && canManage ? <Pencil className="size-4" /> : <Eye className="size-4" />}
+          <Eye className="size-4" />
         </button>
+        {canManage && actions.edit && canEditDocument(doc) ? (
+          <button
+            type="button"
+            title="Chỉnh sửa"
+            aria-label={`Chỉnh sửa ${doc.title}`}
+            onClick={() => actions.edit?.(doc)}
+            className={iconButtonClass}
+          >
+            <Pencil className="size-4" />
+          </button>
+        ) : null}
         <button
           type="button"
           title={isEditorDoc ? 'Tải về dạng Word (.docx)' : 'Tải về'}
@@ -207,17 +221,12 @@ export function HrDocumentRow({
             <DropdownMenuContent align="end" className="w-60">
               {actions.editInfo ? (
                 <DropdownMenuItem onSelect={() => actions.editInfo?.(doc)}>
-                  <Pencil className="size-4" /> Sửa thông tin
+                  <Info className="size-4" /> Sửa thông tin
                 </DropdownMenuItem>
               ) : null}
               {!isEditorDoc && actions.replaceFile ? (
                 <DropdownMenuItem onSelect={() => actions.replaceFile?.(doc)}>
                   <Upload className="size-4" /> Thay file
-                </DropdownMenuItem>
-              ) : null}
-              {!isEditorDoc && canOpenInEditor(doc) && actions.editInEditor ? (
-                <DropdownMenuItem onSelect={() => actions.editInEditor?.(doc)}>
-                  <FilePen className="size-4" /> Chỉnh sửa trên hệ thống
                 </DropdownMenuItem>
               ) : null}
               {isEditorDoc && doc.hasFile ? (

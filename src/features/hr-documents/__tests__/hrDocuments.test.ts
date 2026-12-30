@@ -5,7 +5,7 @@ import mammoth from 'mammoth'
 import { describe, expect, it } from 'vitest'
 import { toHrDocumentFormData } from '../api'
 import {
-  canOpenInEditor,
+  canEditDocument,
   expiryStatus,
   formatDateVi,
   formatFileSize,
@@ -84,9 +84,11 @@ describe('documentUtils', () => {
     expect(hrFileKind(doc({ fileName: 'a.xlsx', mimeType: null }))).toBe('excel')
     expect(hrFileKind(doc({ fileName: 'a.png', mimeType: 'image/png' }))).toBe('image')
     expect(hrFileKind(doc({ kind: 'EDITOR' }))).toBe('editor')
-    expect(canOpenInEditor(doc({ fileName: 'HĐ.docx' }))).toBe(true)
-    expect(canOpenInEditor(doc({ fileName: 'HĐ.doc' }))).toBe(false)
-    expect(canOpenInEditor(doc({ fileName: 'HĐ.docx', hasFile: false }))).toBe(false)
+    expect(canEditDocument(doc({ fileName: 'HĐ.docx', mimeType: null }))).toBe(true)
+    expect(canEditDocument(doc({ fileName: 'HĐ.doc', mimeType: 'application/msword' }))).toBe(true)
+    expect(canEditDocument(doc({ kind: 'EDITOR', hasFile: false }))).toBe(true)
+    expect(canEditDocument(doc({ fileName: 'HĐ.pdf' }))).toBe(false)
+    expect(canEditDocument(doc({ fileName: 'luong.xlsx', mimeType: null }))).toBe(false)
     expect(titleFromFileName('Quyết định bổ nhiệm.docx')).toBe('Quyết định bổ nhiệm')
     expect(safeDownloadName('HĐLĐ: Nguyễn/Văn A', 'docx')).toBe('HĐLĐ Nguyễn Văn A.docx')
   })

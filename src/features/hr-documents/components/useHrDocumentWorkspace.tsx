@@ -2,12 +2,13 @@ import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog/ConfirmDialog'
 import { getApiErrorMessage } from '@/lib/axios'
-import { canPreviewInBrowser } from '../documentUtils'
+import { hrFileKind } from '../documentUtils'
 import { downloadEditorDocAsDocx, downloadStoredFile, openFileInNewTab } from '../fileActions'
 import { useDeleteHrDocument } from '../hooks'
 import type { HrDocument, HrDocumentCategoryWithDocs, HrDocumentOwner } from '../types'
 import { DocumentEditorDialog, type EditorSession } from './DocumentEditorDialog'
 import type { HrDocumentRowActions } from './DocumentParts'
+import { SheetPreviewDialog } from './SheetPreviewDialog'
 import { TemplatePickerDialog } from './TemplatePickerDialog'
 import { UploadDocumentDialog, type UploadDialogMode } from './UploadDocumentDialog'
 
@@ -40,6 +41,7 @@ export function useHrDocumentWorkspace({
   const [uploadMode, setUploadMode] = useState<UploadDialogMode | null>(null)
   const [composeCategoryId, setComposeCategoryId] = useState<string | null>(null)
   const [session, setSession] = useState<EditorSession | null>(null)
+  const [sheetDoc, setSheetDoc] = useState<HrDocument | null>(null)
   const [pendingDelete, setPendingDelete] = useState<HrDocument | null>(null)
   const remove = useDeleteHrDocument(owner)
 
@@ -53,19 +55,27 @@ export function useHrDocumentWorkspace({
 
   const actions: HrDocumentRowActions = {
     open: (doc) => {
-      if (doc.kind === 'EDITOR') setSession({ kind: 'open', doc })
-      else if (canPreviewInBrowser(doc)) {
-        void openFileInNewTab(owner, doc).catch(reportError('Không mở được file'))
+      switch (hrFileKind(doc)) {
+        case 'editor':
+          return setSession({ kind: 'open', doc, mode: 'view' })
+        case 'word':
+          return setSession({ kind: 'convert', doc, mode: 'view' })
+        case 'excel':
+          return setSheetDoc(doc)
+        case 'pdf':
+        case 'image':
+          return void openFileInNewTab(owner, doc).catch(reportError('Không mở được file'))
+        default:
+          return download(doc)
       }
-      // Word / Excel không xem được trên trình duyệt → tải về.
-      else download(doc)
     },
     download,
     ...(canManage
       ? {
+          edit: (doc: HrDocument) =>
+            setSession({ kind: doc.kind === 'EDITOR' ? 'open' : 'convert', doc, mode: 'edit' }),
           editInfo: (doc: HrDocument) => setUploadMode({ kind: 'edit', doc }),
           replaceFile: (doc: HrDocument) => setUploadMode({ kind: 'replace', doc }),
-          editInEditor: (doc: HrDocument) => setSession({ kind: 'convert', doc }),
           remove: (doc: HrDocument) => setPendingDelete(doc),
         }
       : {}),
@@ -114,6 +124,14 @@ export function useHrDocumentWorkspace({
             }}
           />
         </>
+      ) : null}
+      {sheetDoc ? (
+        <SheetPreviewDialog
+          owner={owner}
+          doc={sheetDoc}
+          onDownload={() => download(sheetDoc)}
+          onClose={() => setSheetDoc(null)}
+        />
       ) : null}
       {session ? (
         <DocumentEditorDialog
