@@ -210,7 +210,7 @@ export function BodDashboardScreen({ page, isLoading }: BodDashboardScreenProps)
                 tone="warning"
               />
               <StatCard
-                title="Nhân sự cấp Tướng"
+                title="Nhân sự cấp Làm chủ"
                 value={page.stats.diamondCount}
                 description={page.stats.diamondSubLabel}
                 tone="default"

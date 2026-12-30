@@ -15,7 +15,7 @@ export const MOCK_MY_PROFILE_PAGE: MyProfilePage = {
     { iconKey: 'zap', name: 'Hoàn thành nhanh', sub: 'Đạt lần 1 không bảo lưu', earned: true },
     { iconKey: 'graduation', name: 'Mentor đầu tiên', sub: 'Đã kèm 3 mentee', earned: true },
     { iconKey: 'trophy', name: 'Top Learner', sub: 'Top 15% team T3', earned: true },
-    { iconKey: 'crown', name: 'Tướng tiên phong', sub: 'Chưa mở khóa', earned: false },
+    { iconKey: 'crown', name: 'Làm chủ tiên phong', sub: 'Chưa mở khóa', earned: false },
   ],
   currentLevel: {
     title: 'Được việc',
@@ -97,7 +97,7 @@ export const MOCK_MY_PROFILE_PAGE: MyProfilePage = {
       dimmed: true,
     },
     {
-      title: 'Tướng',
+      title: 'Làm chủ',
       titleIconKey: 'crown',
       meta: 'Mục tiêu cao nhất',
       badge: 'Chưa mở',

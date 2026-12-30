@@ -50,7 +50,7 @@ const LEVEL_VI: Record<string, string> = {
   biet_viec: 'Biết việc',
   duoc_viec: 'Được việc',
   dong_gop_ket_qua: 'Đóng góp kết quả',
-  tuong: 'Tướng',
+  tuong: 'Làm chủ',
 }
 
 function rowKind(

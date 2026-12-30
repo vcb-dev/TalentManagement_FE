@@ -82,7 +82,7 @@ function RoadmapSkeleton() {
   return (
     <div className="relative space-y-0 pl-0">
       <div
-        className="absolute bottom-4 left-[19px] top-4 w-1 rounded-full bg-border/80"
+        className="absolute bottom-4 left-[18px] top-4 w-1 rounded-full bg-border/80"
         aria-hidden
       />
       {Array.from({ length: 5 }, (_, i) => (
@@ -99,6 +99,19 @@ function RoadmapSkeleton() {
         </div>
       ))}
     </div>
+  )
+}
+
+/** Đoạn nối từ dưới vòng tròn của một mốc tới mốc kế tiếp — không chạy xuyên qua vòng tròn nào. */
+function StepConnector({ done = false }: { done?: boolean }) {
+  return (
+    <span
+      className={cn(
+        'absolute bottom-0 left-[18px] top-10 w-1',
+        done ? 'bg-[#006C49]' : 'bg-border'
+      )}
+      aria-hidden
+    />
   )
 }
 
@@ -158,11 +171,6 @@ export const DashboardLearningZone = memo(function DashboardLearningZone({
             </div>
           ) : (
             <div className="relative flex-1 space-y-0 pl-0">
-              <div
-                className="absolute bottom-4 left-[19px] top-4 w-1 rounded-full bg-gradient-to-b from-primary via-accent to-border/80 shadow-[0_0_12px_hsl(var(--primary)/0.35)]"
-                aria-hidden
-              />
-
               {LEVELS.map((stepCode, i) => {
                 const displayNum = String(i + 1)
                 const title = LEVEL_LABELS[stepCode]
@@ -176,14 +184,15 @@ export const DashboardLearningZone = memo(function DashboardLearningZone({
                       className="relative pb-10 pl-12 motion-safe:animate-[dash-fade-up_0.5s_ease-out_both] motion-reduce:animate-none"
                       style={{ animationDelay: `${baseDelay}ms` }}
                     >
-                      <div className="absolute left-0 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-lg shadow-primary/40 ring-2 ring-primary/30 motion-safe:transition-transform motion-safe:duration-300 hover:scale-110">
-                        <Check className="h-5 w-5" strokeWidth={2.5} aria-hidden />
+                      <StepConnector done />
+                      <div className="absolute left-0 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-[#006C49] text-white shadow-md shadow-[#006C49]/25 motion-safe:transition-transform motion-safe:duration-300 hover:scale-110">
+                        <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
                       </div>
                       <p className="mb-1 text-xs font-bold uppercase tracking-widest text-[#006C49]">
                         Cấp độ {displayNum}
                       </p>
                       <h4 className="text-lg font-bold leading-tight text-foreground">{title}</h4>
-                      <span className="mt-1 inline-block rounded-md border border-primary/20 bg-[#006C49] px-2 py-0.5 text-sm font-semibold text-primary">
+                      <span className="mt-1 inline-block rounded-full bg-[#006C49] px-2.5 py-0.5 text-xs font-semibold leading-4 text-white">
                         Hoàn thành
                       </span>
                     </div>
@@ -200,6 +209,7 @@ export const DashboardLearningZone = memo(function DashboardLearningZone({
                       )}
                       style={{ animationDelay: `${baseDelay}ms` }}
                     >
+                      {!isLast ? <StepConnector /> : null}
                       <div className="absolute -left-1 z-10 flex h-12 w-12 items-center justify-center rounded-full border-4 border-card bg-[#006C49] text-primary-foreground shadow-xl shadow-primary/40 motion-safe:animate-[dash-float-slow_4s_ease-in-out_infinite] motion-reduce:animate-none">
                         <Hourglass
                           className="h-6 w-6 motion-safe:animate-pulse motion-reduce:animate-none"
@@ -240,6 +250,7 @@ export const DashboardLearningZone = memo(function DashboardLearningZone({
                       !isLast ? 'pb-10' : 'opacity-90'
                     )}
                   >
+                    {!isLast ? <StepConnector /> : null}
                     <div
                       className={cn(
                         'absolute left-0 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-sm',

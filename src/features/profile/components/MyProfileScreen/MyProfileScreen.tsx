@@ -161,7 +161,7 @@ function mapCurrentTitleToLevelId(
   if (normalized.includes('biết việc') || normalized.includes('biet viec')) return 'biet_viec'
   if (normalized.includes('được việc') || normalized.includes('duoc viec')) return 'duoc_viec'
   if (normalized.includes('đóng góp') || normalized.includes('dong gop')) return 'dong_gop_ket_qua'
-  if (normalized.includes('tướng') || normalized.includes('tuong')) return 'tuong'
+  if (normalized.includes('làm chủ') || normalized.includes('lam chu')) return 'tuong'
   return 'biet_viec'
 }
 

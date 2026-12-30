@@ -74,8 +74,10 @@ const CAREER_LEVEL_LABELS: Record<string, string> = {
   biet_viec: 'Biết việc',
   duoc_viec: 'Được việc',
   dong_gop_ket_qua: 'Đóng góp kết quả',
-  tuong: 'Tướng',
+  tuong: 'Làm chủ',
 }
+/** `levelLabel` lưu trong DB cho mục chỉ thuộc cấp cuối — phải khớp `getChecklist` ở BE (learning.service). */
+const TOP_LEVEL_ROADMAP_LABEL = 'Cấp Làm chủ'
 const CAREER_LEVELS = Object.keys(CAREER_LEVEL_LABELS)
 const LEVEL_ORDER_MAP: Record<string, number> = CAREER_LEVELS.reduce(
   (acc, k, i) => ({ ...acc, [k]: i }),
@@ -125,7 +127,7 @@ export function RoadmapCrud() {
     ? [...items].sort((a, b) => {
         // Helper to get level score for sorting
         const getLevelScore = (label: string): number => {
-          if (label === 'Cấp tướng') return 999
+          if (label === TOP_LEVEL_ROADMAP_LABEL) return 999
           const startPart = label.split('->')[0]?.trim()
           const levelKey = Object.entries(CAREER_LEVEL_LABELS).find(
             ([_, v]) => v === startPart
@@ -378,7 +380,7 @@ export function RoadmapCrud() {
   const onSubmit = async (values: FormValues) => {
     const calculatedLevelLabel =
       levelStart === 'tuong'
-        ? 'Cấp tướng'
+        ? TOP_LEVEL_ROADMAP_LABEL
         : `${CAREER_LEVEL_LABELS[levelStart] || levelStart} -> ${CAREER_LEVEL_LABELS[levelEnd] || levelEnd}`
 
     if (editingId) {

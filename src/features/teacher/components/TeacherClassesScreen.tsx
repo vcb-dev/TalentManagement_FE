@@ -20,7 +20,7 @@ const FILTERS: { key: 'all' | TeacherClassTrack; label: string }[] = [
   { key: 'biet_viec', label: 'Biết việc' },
   { key: 'duoc_viec', label: 'Được việc' },
   { key: 'dong_gop_ket_qua', label: 'Đóng góp' },
-  { key: 'tuong', label: 'Tướng' },
+  { key: 'tuong', label: 'Làm chủ' },
 ]
 
 const ACCENT_MAP: Record<string, TeacherClassRow['accent']> = {
@@ -44,7 +44,7 @@ const LEVEL_LABEL: Record<string, string> = {
   biet_viec: 'Biết việc',
   duoc_viec: 'Được việc',
   dong_gop_ket_qua: 'Đóng góp',
-  tuong: 'Tướng',
+  tuong: 'Làm chủ',
 }
 
 export function TeacherClassesScreen() {
