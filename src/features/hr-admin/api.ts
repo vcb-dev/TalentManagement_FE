@@ -21,6 +21,7 @@ import {
   employeeApiSchema,
   employeeExportApiSchema,
   employeeListApiSchema,
+  promotionScanApiSchema,
   tenureMilestonesApiSchema,
 } from './schemas'
 import { pickEmployeeListFilters } from './employeeListFilters'
@@ -81,7 +82,12 @@ export const employeeApi = {
       return safeParse(employeeListApiSchema, raw, 'GET /employees (mock)')
     }
     const res = await apiClient.get<unknown>('/employees', {
-      params: { page: filters.page, pageSize: filters.pageSize, ...filterParams(filters) },
+      params: {
+        page: filters.page,
+        pageSize: filters.pageSize,
+        ...filterParams(filters),
+        pendingPromotion: filters.pendingPromotion,
+      },
     })
     return safeParse(employeeListApiSchema, res.data, 'GET /employees')
   },
@@ -135,6 +141,22 @@ export const employeeApi = {
       return
     }
     await apiClient.patch(`/employees/${id}/career`, placement)
+  },
+
+  /** Quét toàn công ty, đưa người đủ điều kiện lên Biết việc vào danh sách chờ duyệt. */
+  scanPromotions: async () => {
+    if (isMockApiEnabled()) return { added: 0, total: 0 }
+    const res = await apiClient.post<unknown>('/employees/career/scan-promotions')
+    return safeParse(promotionScanApiSchema, res.data, 'POST /employees/career/scan-promotions')
+  },
+
+  /** Duyệt lên Biết việc 0 sao cho người đang chờ duyệt — BE trả 409 khi người đó không còn chờ. */
+  approvePromotion: async (id: string): Promise<void> => {
+    if (isMockApiEnabled()) {
+      mockSetEmployeeCareer(id, { level: 'biet_viec', stars: 0 })
+      return
+    }
+    await apiClient.post(`/employees/${id}/career/approve-promotion`)
   },
 
   getCultureClasses: async () => {

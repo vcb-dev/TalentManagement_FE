@@ -306,6 +306,17 @@ export const employeeApiSchema = z.object({
   gender: z.string().nullable().optional(),
   educationLevel: z.string().nullable().optional(),
   teamLeaderUserId: z.string().nullable().optional(),
+  /** Căn cứ chờ duyệt lên Biết việc, `null` = không chờ; chỉ có khi hỏi kèm `pendingPromotion`. */
+  pendingPromotion: z
+    .object({
+      readyAt: z.string(),
+      cultureClass: z.string(),
+      cultureExam: z.string(),
+      productExam: z.string(),
+      reflections: z.array(z.string()),
+    })
+    .nullable()
+    .optional(),
 })
 
 export const employeeListApiSchema = z.object({
@@ -334,7 +345,14 @@ export const employeeListApiSchema = z.object({
       tuong: z.number(),
     })
     .optional(),
+  /** Số người chờ duyệt lên Biết việc; chỉ có khi hỏi kèm `pendingPromotion`. */
+  pendingPromotionCount: z.number().optional(),
+  /** Lúc quét người đủ điều kiện gần nhất, `null` = chưa quét lần nào. */
+  pendingPromotionScannedAt: z.string().nullable().optional(),
 })
+
+/** POST /employees/career/scan-promotions — `added`: số người lần quét này mới đưa vào chờ duyệt. */
+export const promotionScanApiSchema = z.object({ added: z.number(), total: z.number() })
 
 /** GET /employees/culture-classes — lớp văn hoá cho bộ lọc, kể cả lớp đã đóng. */
 export const cultureClassesApiSchema = z.object({

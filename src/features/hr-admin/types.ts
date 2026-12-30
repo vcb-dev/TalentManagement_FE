@@ -35,6 +35,8 @@ export interface EmployeeFilters {
   cultureClassId?: string
   level?: LevelCode
   star?: number
+  /** `include` = kèm thông tin chờ duyệt lên Biết việc; `only` = chỉ lấy người đang chờ duyệt. */
+  pendingPromotion?: 'include' | 'only'
   /** Loại hợp đồng (vd. "Full-time thử việc"); như các trường dưới, `'none'` = chưa cập nhật. */
   teamPosition?: string
   departmentId?: string

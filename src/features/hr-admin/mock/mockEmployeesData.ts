@@ -235,6 +235,8 @@ export function getMockEmployees(filters: EmployeeFilters): {
   const levelCounts = { tap_su: 0, biet_viec: 0, duoc_viec: 0, dong_gop_ket_qua: 0, tuong: 0 }
   for (const e of list) levelCounts[e.currentLevel]++
   if (filters.level) list = list.filter((e) => e.currentLevel === filters.level)
+  // Dữ liệu mẫu không có bài thi / lớp học nên không ai chờ duyệt thăng cấp.
+  if (filters.pendingPromotion === 'only') list = []
   if (filters.star !== undefined) list = list.filter((e) => e.currentStar === filters.star)
   const total = list.length
   const pageSize = Math.min(200, Math.max(1, filters.pageSize || 20))

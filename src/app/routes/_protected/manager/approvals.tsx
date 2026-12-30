@@ -10,8 +10,11 @@ const careerSearchSchema = z.object({
   q: textParam,
   level: z.enum(LEVELS).optional().catch(undefined),
   star: intParam(0, 6),
+  /** Chỉ hiện người chờ duyệt lên Biết việc. */
+  pending: z.literal(true).optional().catch(undefined),
   departmentId: uuidOrNoneParam,
   teamId: z.string().uuid().optional().catch(undefined),
+  positionId: z.string().uuid().optional().catch(undefined),
   teamPosition: textParam,
   cultureClassId: uuidOrNoneParam,
 })

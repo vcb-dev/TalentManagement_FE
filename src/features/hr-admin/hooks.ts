@@ -1,6 +1,12 @@
 import { getApiErrorMessage } from '@/lib/axios'
 import type { CreateEmployeeInput, PatchEmployeeInput } from '@/types/api'
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   employeeApi,
@@ -133,22 +139,60 @@ export function useUpdateEmployee() {
   })
 }
 
+/** Làm mới mọi nơi hiện cấp / sao; promise xong khi danh sách nhân sự đã tải lại. */
+function refreshCareer(qc: QueryClient, id: string): Promise<void> {
+  void qc.invalidateQueries({ queryKey: dashboardKeys.all })
+  void qc.invalidateQueries({ queryKey: employeeKeys.detail(id) })
+  void qc.invalidateQueries({ queryKey: employeeKeys.detailEmployeeByID(id) })
+  return qc.invalidateQueries({ queryKey: employeeKeys.lists() })
+}
+
 /** Đặt cấp + sao; `isPending` kéo dài tới khi danh sách tải lại xong nên thẻ không nháy về giá trị cũ. */
 export function useSetEmployeeCareer() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (args: { id: string; name: string; placement: EmployeeCareerPlacement }) =>
       employeeApi.setCareer(args.id, args.placement),
-    onSuccess: async (_data, { id, name, placement }) => {
+    onSuccess: (_data, { id, name, placement }) => {
       toast.success(`Đã cập nhật ${name}: ${careerText(placement)}`)
-      void qc.invalidateQueries({ queryKey: dashboardKeys.all })
-      void qc.invalidateQueries({ queryKey: employeeKeys.detail(id) })
-      void qc.invalidateQueries({ queryKey: employeeKeys.detailEmployeeByID(id) })
-      await qc.invalidateQueries({ queryKey: employeeKeys.lists() })
+      return refreshCareer(qc, id)
     },
     onError: (e) => {
       toast.error(getApiErrorMessage(e) || 'Không thể cập nhật cấp độ / sao')
     },
+  })
+}
+
+/** Quét người đủ điều kiện lên Biết việc; xong khi danh sách nhân sự đã tải lại. */
+export function useScanPromotions() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => employeeApi.scanPromotions(),
+    onSuccess: ({ added, total }) => {
+      if (added > 0) toast.success(`Đã đưa ${added} người vào danh sách chờ duyệt`)
+      else if (total > 0) toast.info(`Không có thêm ai đủ điều kiện, ${total} người vẫn chờ duyệt`)
+      else toast.info('Chưa có ai đủ điều kiện lên Biết việc')
+      return qc.invalidateQueries({ queryKey: employeeKeys.lists() })
+    },
+    onError: (e) => {
+      toast.error(getApiErrorMessage(e) || 'Không quét được người đủ điều kiện')
+    },
+  })
+}
+
+/** Duyệt một người đang chờ lên Biết việc. */
+export function useApprovePromotion() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { id: string; name: string }) => employeeApi.approvePromotion(args.id),
+    onSuccess: (_data, { name }) => {
+      toast.success(`Đã duyệt ${name} lên ${careerText({ level: 'biet_viec', stars: 0 })}`)
+    },
+    onError: (e) => {
+      toast.error(getApiErrorMessage(e) || 'Không thể duyệt thăng cấp')
+    },
+    // Lỗi cũng tải lại: thường là người khác vừa duyệt, thẻ trên màn hình đã cũ.
+    onSettled: (_data, _error, { id }) => refreshCareer(qc, id),
   })
 }
 
