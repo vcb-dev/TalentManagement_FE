@@ -67,7 +67,7 @@ const EMPTY_CLASS_FORM: ClassFormValues = {
 
 /**
  * Lớp mới không còn loại lớp / cấp lớp (thay bằng khoá học & lộ trình) — lưu như "lớp học khác" cũ:
- * trọn dải Tập sự → Tướng, ai cũng tự đăng ký được, không giới hạn 1 lớp. Lớp cũ giữ nguyên loại/cấp.
+ * trọn dải Tập sự → Làm chủ, ai cũng tự đăng ký được, không giới hạn 1 lớp. Lớp cũ giữ nguyên loại/cấp.
  */
 const NEW_CLASS_TYPE = { isKnowledgeWork: false, levelFrom: 'tap_su', levelTo: 'tuong' } as const
 

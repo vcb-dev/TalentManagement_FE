@@ -53,7 +53,7 @@ const KNOWLEDGE_WORK: LinkedCourse = {
     { id: 'lv2', title: 'Cấp độ 2 - Biết việc' },
     { id: 'lv3', title: 'Cấp độ 3 - Được việc' },
     { id: 'lv4', title: 'Cấp độ 4 - Đóng góp kết quả' },
-    { id: 'lv5', title: 'Cấp độ 5 - Tướng' },
+    { id: 'lv5', title: 'Cấp độ 5 - Làm chủ' },
   ],
 }
 

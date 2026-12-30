@@ -17,9 +17,10 @@ import {
   employeePortraitUrl,
   employeeTeamsDisplay,
 } from '@/features/hr-admin/components/HrEmployeeList/employeeListUtils'
-import { useSetEmployeeCareer } from '@/features/hr-admin/hooks'
+import { useApprovePromotion, useSetEmployeeCareer } from '@/features/hr-admin/hooks'
 import type { EmployeeCareerPlacement } from '@/features/hr-admin/types'
 import { LEVEL_LABELS, LEVELS, STARS_PER_LEVEL, type LevelCode } from '@/lib/constants'
+import { formatViDate } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import { careerText, sameCareer, withLevel, withStar } from '../careerDraft'
 
@@ -94,21 +95,53 @@ function StarRow({
   )
 }
 
+type PendingPromotion = NonNullable<EmployeeEntity['pendingPromotion']>
+
+function PromotionProofList({ proof }: { proof: PendingPromotion }) {
+  const rows = [
+    { label: 'Lớp văn hoá', values: [proof.cultureClass] },
+    { label: 'Thi văn hoá', values: [proof.cultureExam] },
+    { label: 'Thi sản phẩm', values: [proof.productExam] },
+    { label: 'Phản tư', values: proof.reflections },
+  ]
+  return (
+    <dl className="space-y-2 rounded-lg bg-muted/40 p-3 text-xs">
+      {rows.map((row) => (
+        <div key={row.label} className="grid grid-cols-[5.25rem_minmax(0,1fr)] gap-2">
+          <dt className="text-muted-foreground">{row.label}</dt>
+          {/* Hai quyển sách nằm cùng một ô, mỗi quyển một dòng. */}
+          <dd className="space-y-1 break-words font-medium text-foreground">
+            {row.values.map((value) => (
+              <p key={value}>{value}</p>
+            ))}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 export interface CareerCardProps {
   employee: EmployeeEntity
   positionLabel: string
   canEdit: boolean
+  /** Hiện căn cứ lên Biết việc của người đang chờ duyệt. */
+  showProof: boolean
 }
 
-export function CareerCard({ employee, positionLabel, canEdit }: CareerCardProps) {
+export function CareerCard({ employee, positionLabel, canEdit, showProof }: CareerCardProps) {
   const saved: EmployeeCareerPlacement = {
     level: employee.currentLevel,
     stars: employee.currentStar,
   }
   const [draft, setDraft] = useState<EmployeeCareerPlacement | null>(null)
-  const { mutateAsync, isPending } = useSetEmployeeCareer()
+  const { mutateAsync, isPending: isSaving } = useSetEmployeeCareer()
+  const { mutate: approve, isPending: isApproving } = useApprovePromotion()
+  const isPending = isSaving || isApproving
   const shown = draft ?? saved
   const isDirty = draft !== null && !sameCareer(draft, saved)
+  // Đang chọn cấp khác thì thẻ theo lựa chọn đó, phần chờ duyệt tạm ẩn.
+  const promotion = isDirty ? null : employee.pendingPromotion
 
   const save = async () => {
     if (!draft) return
@@ -152,7 +185,7 @@ export function CareerCard({ employee, positionLabel, canEdit }: CareerCardProps
         </div>
       </div>
 
-      <div className="mt-4 space-y-3">
+      <div className="mb-3 mt-4 space-y-3">
         <LevelTrack level={shown.level} />
         {canEdit ? (
           <Select
@@ -179,15 +212,27 @@ export function CareerCard({ employee, positionLabel, canEdit }: CareerCardProps
             Cấp {LEVELS.indexOf(shown.level) + 1} · {LEVEL_LABELS[shown.level]}
           </p>
         )}
-        <StarRow
-          placement={shown}
-          disabled={isPending}
-          onPick={canEdit ? (star) => setDraft(withStar(shown, star)) : undefined}
-        />
+        {promotion ? (
+          <div className="flex h-9 items-center justify-between gap-2 text-xs">
+            <span className="truncate rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
+              Chờ duyệt lên {LEVEL_LABELS.biet_viec}
+            </span>
+            <span className="shrink-0 tabular-nums text-muted-foreground" title="Ngày đủ điều kiện">
+              {formatViDate(promotion.readyAt)}
+            </span>
+          </div>
+        ) : (
+          <StarRow
+            placement={shown}
+            disabled={isPending}
+            onPick={canEdit ? (star) => setDraft(withStar(shown, star)) : undefined}
+          />
+        )}
+        {promotion && showProof ? <PromotionProofList proof={promotion} /> : null}
       </div>
 
       {/* Chân thẻ luôn cao như nhau: bấm sửa không làm cả hàng thẻ xê dịch. */}
-      <div className="mt-3 flex min-h-11 items-center justify-between gap-2 border-t border-border/70 pt-3">
+      <div className="mt-auto flex min-h-11 items-center justify-between gap-2 border-t border-border/70 pt-3">
         {isDirty ? (
           <>
             <p className="min-w-0 text-xs leading-snug text-muted-foreground" aria-live="polite">
@@ -226,13 +271,31 @@ export function CareerCard({ employee, positionLabel, canEdit }: CareerCardProps
             <p className="min-w-0 truncate text-xs text-muted-foreground">
               {employee.teamPosition ?? 'Chưa có loại hợp đồng'}
             </p>
-            <Link
-              to="/hr-admin/$employeeId"
-              params={{ employeeId: employee.id }}
-              className="shrink-0 rounded text-xs font-semibold text-button hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40"
-            >
-              Xem hồ sơ
-            </Link>
+            <div className="flex shrink-0 items-center gap-3">
+              <Link
+                to="/hr-admin/$employeeId"
+                params={{ employeeId: employee.id }}
+                className="rounded text-xs font-semibold text-button hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40"
+              >
+                Xem hồ sơ
+              </Link>
+              {promotion && canEdit ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className={cn('h-8 min-h-0 min-w-16 px-3 text-xs', BRAND_BTN_SOLID)}
+                  disabled={isPending}
+                  aria-label={`Duyệt ${employee.name} lên ${LEVEL_LABELS.biet_viec}`}
+                  onClick={() => approve({ id: employee.id, name: employee.name })}
+                >
+                  {isApproving ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-label="Đang duyệt" />
+                  ) : (
+                    'Duyệt'
+                  )}
+                </Button>
+              ) : null}
+            </div>
           </>
         )}
       </div>

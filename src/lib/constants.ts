@@ -11,7 +11,7 @@ export const LEVEL_LABELS: Record<LevelCode, string> = {
   biet_viec: 'Biết việc',
   duoc_viec: 'Được việc',
   dong_gop_ket_qua: 'Đóng góp kết quả',
-  tuong: 'Tướng',
+  tuong: 'Làm chủ',
 }
 
 export const STARS_PER_LEVEL: Record<LevelCode, number> = {

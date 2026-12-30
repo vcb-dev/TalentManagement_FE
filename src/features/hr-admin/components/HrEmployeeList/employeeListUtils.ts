@@ -53,7 +53,7 @@ const LEVEL_META: Record<EmployeeLevel, { tierClass: string; label: string }> = 
   tuong: {
     tierClass:
       'bg-gradient-to-br from-primary via-sky-600 to-accent text-white shadow-lg shadow-[0_12px_32px_-8px_hsl(var(--accent)_/_0.45)]',
-    label: '👑 Tướng',
+    label: '👑 Làm chủ',
   },
 }
 
@@ -67,7 +67,7 @@ const LEVEL_PILL_TEXT: Record<EmployeeLevel, string> = {
   biet_viec: 'Biết việc',
   duoc_viec: 'Được việc',
   dong_gop_ket_qua: 'Đóng góp KQ',
-  tuong: 'Tướng',
+  tuong: 'Làm chủ',
 }
 
 export function levelPillText(level: EmployeeLevel): string {

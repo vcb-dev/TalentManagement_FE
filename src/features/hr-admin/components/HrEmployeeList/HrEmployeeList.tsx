@@ -19,6 +19,7 @@ import {
   type EmployeeListFilterPatch,
   type EmployeeListFilterValue,
 } from '@/features/hr-admin/employeeListFilters'
+import { selectablePositions } from '@/features/hr-admin/employeePosition'
 import { useEmployeePositions } from '@/features/hr-admin/employeePositionHooks'
 import { useTeamLeaderOptions } from '@/features/hr-admin/hooks'
 import { PROJECT_STATUS_LABEL } from '@/features/hr-admin/projectApi'
@@ -117,10 +118,7 @@ export function HrEmployeeList({ initialFilters }: HrEmployeeListProps) {
   const positionTabs = useMemo(
     () => [
       { value: ALL_POSITIONS_TAB, label: 'Tất cả' },
-      ...[...positionCatalog]
-        .filter((p) => p.isActive)
-        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'vi'))
-        .map((p) => ({ value: p.id, label: p.name })),
+      ...selectablePositions(positionCatalog).map((p) => ({ value: p.id, label: p.name })),
     ],
     [positionCatalog]
   )

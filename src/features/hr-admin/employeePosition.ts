@@ -38,6 +38,15 @@ export function positionDisplayName(
   return found?.name ?? ROLE_LABEL_VI[fallbackRole]
 }
 
+/** Chức vụ để chọn trong bộ lọc: bỏ chức vụ đã ẩn, đúng thứ tự danh mục. */
+export function selectablePositions(
+  positions: readonly EmployeePosition[] | undefined
+): EmployeePosition[] {
+  return (positions ?? [])
+    .filter((p) => p.isActive)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'vi'))
+}
+
 function mockUnsupported(): never {
   throw new Error('Chế độ mock chưa hỗ trợ quản lý chức vụ')
 }

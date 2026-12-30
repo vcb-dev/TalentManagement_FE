@@ -20,7 +20,7 @@ export const MOCK_BOD_DASHBOARD_PAGE: BodDashboardPage = {
     { label: 'Biết việc', count: 18, pctLabel: '37.5%', barPct: 37, barTone: 'indigo' },
     { label: 'Được việc', count: 12, pctLabel: '25%', barPct: 25, barTone: 'teal' },
     { label: 'Đóng góp kết quả', count: 7, pctLabel: '14.6%', barPct: 15, barTone: 'amber' },
-    { label: 'Tướng', count: 3, pctLabel: '6.3%', barPct: 6, barTone: 'red' },
+    { label: 'Làm chủ', count: 3, pctLabel: '6.3%', barPct: 6, barTone: 'red' },
   ],
   hrMovement: [
     { label: 'Tuyển mới', badge: '+3', badgeTone: 'green' },

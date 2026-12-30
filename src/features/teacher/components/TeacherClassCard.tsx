@@ -36,7 +36,7 @@ const TRACK_LABELS: Record<string, string> = {
   biet_viec: 'Biết việc',
   duoc_viec: 'Được việc',
   dong_gop_ket_qua: 'Đóng góp',
-  tuong: 'Tướng',
+  tuong: 'Làm chủ',
 }
 
 export function TeacherClassCard({

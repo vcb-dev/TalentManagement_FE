@@ -1,9 +1,10 @@
 import { getRouteApi } from '@tanstack/react-router'
-import { Search, UserSearch } from 'lucide-react'
+import { BadgeCheck, Loader2, ScanSearch, Search, UserSearch } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { StarEmblem } from '@/components/icons/StarEmblem'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorState } from '@/components/shared/ErrorState'
+import { BRAND_BTN_SOLID } from '@/components/shared/brandButtonStyles'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PaginationCardStepper } from '@/components/ui/pagination'
@@ -15,14 +16,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { positionDisplayName } from '@/features/hr-admin/employeePosition'
+import { positionDisplayName, selectablePositions } from '@/features/hr-admin/employeePosition'
 import { useEmployeePositions } from '@/features/hr-admin/employeePositionHooks'
-import { useCultureClasses, useEmployees } from '@/features/hr-admin/hooks'
+import { useCultureClasses, useEmployees, useScanPromotions } from '@/features/hr-admin/hooks'
 import { teamPositionOptions } from '@/features/hr-admin/teamPositionOptions'
 import type { EmployeeFilters } from '@/features/hr-admin/types'
 import { useHrOrgSelectOptions } from '@/features/hr-admin/useHrOrgTree'
 import { usePermission } from '@/hooks/usePermission'
 import { LEVEL_LABELS, LEVELS, STARS_PER_LEVEL } from '@/lib/constants'
+import { formatViDateTime } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import { CareerCard } from './CareerCard'
 
@@ -102,6 +104,10 @@ export function CareerBoard() {
   const { departments, teamsByDept, allTeams } = useHrOrgSelectOptions()
   const { data: positionCatalog } = useEmployeePositions()
   const { data: cultureClasses } = useCultureClasses()
+  const positionOptions = selectablePositions(positionCatalog).map((p) => ({
+    value: p.id,
+    label: p.name,
+  }))
   const cultureClassOptions = [
     { value: 'none', label: 'Chưa học lớp văn hoá' },
     ...(cultureClasses ?? []).map((c) => ({ value: c.id, label: c.name })),
@@ -132,8 +138,10 @@ export function CareerBoard() {
       search: search.q,
       level: search.level,
       star: search.star,
+      pendingPromotion: search.pending ? 'only' : 'include',
       departmentId: search.departmentId,
       teamId: search.teamId,
+      positionIds: search.positionId,
       teamPosition: search.teamPosition,
       cultureClassId: search.cultureClassId,
     }),
@@ -143,25 +151,53 @@ export function CareerBoard() {
 
   const levelCounts = data?.levelCounts
   const allCount = levelCounts && Object.values(levelCounts).reduce((sum, n) => sum + n, 0)
-  const starsDisabled = search.level !== undefined && STARS_PER_LEVEL[search.level] === 0
+  const pendingCount = data?.pendingPromotionCount
+  const starsDisabled =
+    search.pending === true || (search.level !== undefined && STARS_PER_LEVEL[search.level] === 0)
   const teamOptions = search.departmentId ? (teamsByDept.get(search.departmentId) ?? []) : allTeams
   const hasFilter = Object.entries(search).some(([key, v]) => key !== 'page' && v !== undefined)
-  const clearFilters = () => {
+  const resetSearch = (next: typeof search) => {
     window.clearTimeout(searchTimer.current)
     setDraftText('')
-    void navigate({ search: {} })
+    void navigate({ search: next })
   }
+  const clearFilters = () => resetSearch({})
+
+  const { mutate: scanPromotions, isPending: isScanning } = useScanPromotions()
+  const scannedAt = data?.pendingPromotionScannedAt
+  // Quét cả công ty nên mở danh sách chờ duyệt không kèm bộ lọc nào, số người khớp với thông báo.
+  const scan = () => scanPromotions(undefined, { onSuccess: () => resetSearch({ pending: true }) })
 
   return (
     // pb-36: cuộn hết trang thì nút chuyển trang nằm trên trợ lý nổi ở góc phải, không bị che.
     <div className="@container flex flex-col gap-4 pb-36 text-sm text-foreground">
-      <header>
-        <h1 className="text-2xl font-bold">Cấp độ & sao</h1>
-        <p className="mt-1 text-muted-foreground">
-          {canEdit
-            ? 'Chọn cấp hoặc bấm vào sao trên thẻ của từng nhân sự, rồi bấm Lưu.'
-            : 'Cấp độ và số sao hiện tại của nhân sự đang làm việc.'}
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold">Cấp độ & sao</h1>
+          <p className="mt-1 text-muted-foreground">
+            {search.pending
+              ? `Nhân sự Tập sự đã đủ điều kiện lên Biết việc${canEdit ? '. Xem căn cứ trên thẻ rồi bấm Duyệt.' : ', đang chờ admin duyệt.'}`
+              : canEdit
+                ? 'Chọn cấp hoặc bấm vào sao trên thẻ của từng nhân sự, rồi bấm Lưu.'
+                : 'Cấp độ và số sao hiện tại của nhân sự đang làm việc.'}
+            {search.pending && scannedAt ? ` Quét gần nhất: ${formatViDateTime(scannedAt)}.` : null}
+          </p>
+        </div>
+        {canEdit ? (
+          <Button
+            type="button"
+            className={cn('h-10 min-h-0 gap-2 px-4 text-sm', BRAND_BTN_SOLID)}
+            disabled={isScanning}
+            onClick={scan}
+          >
+            {isScanning ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <ScanSearch className="size-4" aria-hidden />
+            )}
+            {isScanning ? 'Đang quét…' : 'Quét người đủ điều kiện'}
+          </Button>
+        ) : null}
       </header>
 
       <section
@@ -170,8 +206,8 @@ export function CareerBoard() {
       >
         <div className="flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Lọc theo cấp độ">
           <QuickFilterButton
-            selected={search.level === undefined}
-            onClick={() => applySearch({ level: undefined })}
+            selected={search.level === undefined && !search.pending}
+            onClick={() => applySearch({ level: undefined, pending: undefined })}
           >
             Tất cả
             <span className="text-xs tabular-nums opacity-75">{allCount ?? '…'}</span>
@@ -182,7 +218,11 @@ export function CareerBoard() {
               selected={search.level === level}
               onClick={() =>
                 // Tập sự không tính sao: bỏ luôn lọc sao để không ra danh sách rỗng khó hiểu.
-                applySearch(STARS_PER_LEVEL[level] === 0 ? { level, star: undefined } : { level })
+                applySearch({
+                  level,
+                  pending: undefined,
+                  ...(STARS_PER_LEVEL[level] === 0 ? { star: undefined } : {}),
+                })
               }
             >
               {LEVEL_LABELS[level]}
@@ -191,6 +231,24 @@ export function CareerBoard() {
               </span>
             </QuickFilterButton>
           ))}
+          <QuickFilterButton
+            selected={search.pending === true}
+            className="ml-1"
+            onClick={() => applySearch({ pending: true, level: undefined, star: undefined })}
+          >
+            <BadgeCheck className="size-4" aria-hidden />
+            Chờ duyệt
+            <span
+              className={cn(
+                'rounded-full px-1.5 text-xs tabular-nums',
+                pendingCount && !search.pending
+                  ? 'bg-amber-100 font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200'
+                  : 'opacity-75'
+              )}
+            >
+              {pendingCount ?? '…'}
+            </span>
+          </QuickFilterButton>
         </div>
 
         <div
@@ -249,6 +307,13 @@ export function CareerBoard() {
             onChange={(teamId) => applySearch({ teamId })}
           />
           <FilterSelect
+            label="Chức danh"
+            allLabel="Mọi chức danh"
+            value={search.positionId}
+            options={positionOptions}
+            onChange={(positionId) => applySearch({ positionId })}
+          />
+          <FilterSelect
             label="Loại hợp đồng"
             allLabel="Mọi loại hợp đồng"
             value={search.teamPosition}
@@ -290,8 +355,12 @@ export function CareerBoard() {
       ) : data.data.length === 0 ? (
         <EmptyState
           icon={<UserSearch className="size-6" aria-hidden />}
-          title="Không có nhân sự phù hợp"
-          description="Thử bỏ bớt bộ lọc hoặc tìm theo tên khác."
+          title={search.pending ? 'Không có ai chờ duyệt' : 'Không có nhân sự phù hợp'}
+          description={
+            search.pending
+              ? `${canEdit ? 'Bấm "Quét người đủ điều kiện" để tìm' : 'Danh sách có người sau khi admin quét'} nhân sự Tập sự đã học một lớp văn hoá, đạt bài thi văn hoá, đạt bài thi sản phẩm và đạt phản tư của hai quyển sách.`
+              : 'Thử bỏ bớt bộ lọc hoặc tìm theo tên khác.'
+          }
           action={
             hasFilter ? (
               <Button type="button" variant="outline" onClick={clearFilters}>
@@ -314,6 +383,7 @@ export function CareerBoard() {
                   employee.role
                 )}
                 canEdit={canEdit}
+                showProof={search.pending === true}
               />
             ))}
           </div>

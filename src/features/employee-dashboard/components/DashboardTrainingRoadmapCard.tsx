@@ -1,11 +1,13 @@
 import { memo, useMemo, type ReactNode } from 'react'
-import { ChevronRight, FileText, GraduationCap, Layers, Route } from 'lucide-react'
+import { Check, ChevronRight, FileText, GraduationCap, Layers, Route } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import {
   buildDashboardRoadmap,
   type DashboardRoadmapStep,
 } from '@/features/courses/dashboardRoadmap'
+import { useMyChecklists } from '@/features/checklist/hooks'
 import { useCourse, useCourses } from '@/features/courses/hooks'
+import { roadmapProgress, type RoadmapStepStatus } from '@/features/courses/roadmapProgress'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { staggerStyle } from '@/lib/cardMotion'
@@ -13,6 +15,27 @@ import { cn } from '@/lib/utils'
 
 /** Đường nối giữa các mốc — cùng màu xanh thương hiệu của thẻ "Lộ trình 5 cấp độ Lao động tri thức". */
 const CONNECTOR = 'bg-gradient-to-b from-[#006C49]/35 to-[#006C49]/15'
+
+const STATUS_LABEL: Record<RoadmapStepStatus, string> = {
+  done: 'Hoàn thành',
+  in_progress: 'Đang thực hiện',
+  not_started: 'Chưa tham gia',
+}
+
+function StepStatusChip({ status }: { status: RoadmapStepStatus }) {
+  return (
+    <span
+      className={cn(
+        'rounded-full px-2 py-0.5 text-xs font-semibold leading-4',
+        status === 'done' && 'bg-[#006C49] text-white',
+        status === 'in_progress' && 'bg-[#006C49]/[0.12] text-[#006C49]',
+        status === 'not_started' && 'bg-muted text-muted-foreground'
+      )}
+    >
+      {STATUS_LABEL[status]}
+    </span>
+  )
+}
 
 function StepChip({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
@@ -56,11 +79,14 @@ function StepChips({ step }: { step: DashboardRoadmapStep }) {
  */
 function StepRow({
   step,
+  status,
   index,
   isFirst,
   isLast,
 }: {
   step: DashboardRoadmapStep
+  /** Không có = phiếu checklist chưa điền hoặc không nhắc tới bước này. */
+  status: RoadmapStepStatus | undefined
   index: number
   isFirst: boolean
   isLast: boolean
@@ -80,15 +106,26 @@ function StepRow({
       >
         <span className="flex w-10 shrink-0 flex-col items-center" aria-hidden>
           <span className={cn('h-3 w-0.5 shrink-0 rounded-full', !isFirst && CONNECTOR)} />
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-[#006C49]/30 bg-card text-base font-black tabular-nums text-[#006C49] shadow-sm shadow-[#006C49]/10 transition-all duration-200 group-hover:scale-105 group-hover:border-[#006C49] group-hover:bg-[#006C49] group-hover:text-white group-hover:shadow-md group-hover:shadow-[#006C49]/30">
-            {step.number}
+          <span
+            className={cn(
+              'flex size-10 shrink-0 items-center justify-center rounded-full border-2 text-base font-black tabular-nums shadow-sm shadow-[#006C49]/10 transition-all duration-200 group-hover:scale-105 group-hover:border-[#006C49] group-hover:bg-[#006C49] group-hover:text-white group-hover:shadow-md group-hover:shadow-[#006C49]/30',
+              status === 'done'
+                ? 'border-[#006C49] bg-[#006C49] text-white'
+                : 'border-[#006C49]/30 bg-card text-[#006C49]',
+              status === 'in_progress' && 'border-[#006C49]'
+            )}
+          >
+            {status === 'done' ? <Check className="size-5" strokeWidth={3} /> : step.number}
           </span>
           <span className={cn('min-h-4 w-0.5 flex-1 rounded-full', !isLast && CONNECTOR)} />
         </span>
 
         <span className="min-w-0 flex-1 pb-5 pt-3">
-          <span className="block text-xs font-bold uppercase tracking-widest text-[#006C49]/80">
-            Bước {step.number}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-xs font-bold uppercase tracking-widest text-[#006C49]/80">
+              Bước {step.number}
+            </span>
+            {status ? <StepStatusChip status={status} /> : null}
           </span>
           <span className="mt-0.5 block break-words text-lg font-bold leading-snug text-foreground">
             {step.title}
@@ -143,8 +180,8 @@ function EmptyNote({ children }: { children: string }) {
 /**
  * Thẻ "Lộ trình đào tạo" ở trang cá nhân (thay "Tiến độ mốc học"): các khoá học của lộ trình admin chọn
  * "Hiện ở trang cá nhân" trên /courses — mỗi khoá học là một bước (`buildDashboardRoadmap`), không bung học
- * phần / khoá "theo lộ trình khác" (chỉ hiện nhãn). Chưa theo dõi tiến độ — mỗi bước mở đúng khoá học
- * trên /courses.
+ * phần / khoá "theo lộ trình khác" (chỉ hiện nhãn). Trạng thái từng bước lấy từ phiếu checklist cá nhân
+ * (`roadmapProgress`); mỗi bước mở đúng khoá học trên /courses.
  */
 export const DashboardTrainingRoadmapCard = memo(function DashboardTrainingRoadmapCard({
   staggerIndex,
@@ -155,6 +192,15 @@ export const DashboardTrainingRoadmapCard = memo(function DashboardTrainingRoadm
   const featuredId = useMemo(() => courses?.find((c) => c.showOnDashboard)?.id, [courses])
   const { data: course, isLoading: detailLoading, isError } = useCourse(featuredId, false)
   const steps = useMemo(() => (course ? buildDashboardRoadmap(course) : null), [course])
+
+  // Checklist lỗi / chưa tải xong thì lộ trình vẫn hiện, chỉ thiếu trạng thái.
+  const { data: checklists } = useMyChecklists()
+  const progress = useMemo(
+    () => (steps && checklists ? roadmapProgress(steps, checklists) : null),
+    [steps, checklists]
+  )
+  const doneCount = [...(progress?.statusByStep.values() ?? [])].filter((s) => s === 'done').length
+  const hasProgress = Boolean(progress?.statusByStep.size)
 
   const loading = listLoading || detailLoading
   const shown = !loading && !isError && course && steps ? { course, steps } : null
@@ -186,7 +232,9 @@ export const DashboardTrainingRoadmapCard = memo(function DashboardTrainingRoadm
             </div>
             {shown.steps.length > 0 ? (
               <span className="shrink-0 rounded-full bg-[#006C49] px-3 py-1 text-xs font-bold tabular-nums text-white shadow-sm shadow-[#006C49]/25">
-                {shown.steps.length} bước
+                {hasProgress
+                  ? `${doneCount}/${shown.steps.length} hoàn thành`
+                  : `${shown.steps.length} bước`}
               </span>
             ) : null}
           </div>
@@ -206,6 +254,7 @@ export const DashboardTrainingRoadmapCard = memo(function DashboardTrainingRoadm
               <StepRow
                 key={step.id}
                 step={step}
+                status={progress?.statusByStep.get(step.id)}
                 index={i}
                 isFirst={i === 0}
                 isLast={i === shown.steps.length - 1}
@@ -213,6 +262,21 @@ export const DashboardTrainingRoadmapCard = memo(function DashboardTrainingRoadm
             ))}
           </ol>
         )}
+
+        {shown && progress?.templateId ? (
+          <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+            {hasProgress
+              ? 'Trạng thái lấy từ phiếu checklist cá nhân. '
+              : 'Chưa có trạng thái vì bạn chưa điền phiếu checklist cá nhân. '}
+            <Link
+              to="/checklists"
+              search={{ tab: 'mine', templateId: progress.templateId }}
+              className="font-semibold text-[#006C49] underline-offset-4 hover:underline"
+            >
+              {hasProgress ? 'Cập nhật phiếu' : 'Điền phiếu'}
+            </Link>
+          </p>
+        ) : null}
 
         <div className="mt-auto pt-5">
           <Button asChild className="h-auto w-full rounded-xl py-3.5 text-sm font-black">
